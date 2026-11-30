@@ -11,6 +11,11 @@ groups = {
   # team is who runs the identity provider.
   "platform-admins" = { is_superuser = true }
   "platform-users"  = {}
+  # Roles of the documentation wiki, next to the two above. What each one may do
+  # there is set in the wiki itself (gitops services/platform/wiki/README.md),
+  # which matches these groups by name.
+  "platform-editors"  = {}
+  "platform-auditors" = {}
   # Guests: the demo app and nothing else.
   "demo" = {}
 }
@@ -109,6 +114,19 @@ oidc_clients = {
     groups     = ["platform-admins"]
     launch_url = "https://openbao.staging.scalepack.fr/ui/"
     section    = "Platform"
+  }
+  # The documentation wiki (Wiki.js). Confidential client whose secret authentik
+  # generates (nothing in oidc_client_secrets): it is typed once into the wiki's
+  # administration area, which is where the wiki keeps its login settings. The
+  # redirect URI holds the id the wiki gives that login strategy when it is
+  # created, unknown here: hence a pattern, pinned to this host and path.
+  wiki = {
+    name                  = "Wiki"
+    client_id             = "wiki"
+    redirect_uri_patterns = ["https://docs\\.staging\\.scalepack\\.fr/_api/auth/[0-9a-f-]{36}/callback"]
+    groups                = ["platform-admins", "platform-users", "platform-editors", "platform-auditors"]
+    launch_url            = "https://docs.staging.scalepack.fr"
+    section               = "Platform"
   }
   # headscale: who may log a device into the private network (`tailscale up`).
   # Admins only: every member device may SSH into the CI runners being debugged

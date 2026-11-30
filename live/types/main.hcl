@@ -154,6 +154,17 @@ inputs = {
       needs_backups = true
     }
 
+    # Wiki.js, the documentation wiki. needs_secrets: its passwords go through
+    # OpenBao; needs_backups: its first wave restores the database volume before
+    # an empty one would be created; needs_keda: scaled to zero, the CRDs must
+    # exist on the first sync (not retried).
+    wiki-apps = {
+      value_files   = ["values-wiki.yaml"]
+      needs_secrets = true
+      needs_backups = true
+      needs_keda    = true
+    }
+
     # headscale: the self-hosted Tailscale control server. needs_backups: its first
     # wave restores the data volume before headscale would create an empty one.
     # needs_crds: ServiceMonitor. It also needs authentik to start, which is left
