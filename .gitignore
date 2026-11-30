@@ -44,5 +44,3 @@ terraform.rc
 .terragrunt-cache/
 
 # Python test environments
-.venv-tests/
-__pycache__/
