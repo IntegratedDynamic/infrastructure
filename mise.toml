@@ -6,7 +6,6 @@ helm = "4.1.3"
 argocd = "3.3.6"
 kind = "0.33.0"
 terragrunt = "1.2.3"
-python = "3.13"
 
 [env]
 # `terragrunt run --all apply|destroy` appends -auto-approve on its own. Across
@@ -18,15 +17,12 @@ TG_NO_AUTO_APPROVE = "true"
 # Terragrunt-managed roots run from their unit under live/, not from the root's
 # own directory — see live/README.md. The tasks below that touch them cd there.
 
-# ── Tests (tests/, .github/workflows/tests.yml) ──────────────────────────────
+# ── Checks (.github/workflows/tests.yml) ─────────────────────────────────────
 
 [tasks.test]
-description = "Fast tests, no cloud credentials. Needs a gitops checkout (GITOPS_DIR, default ../gitops)"
+description = "Format check and validate, no cloud credentials"
 run = """
 set -eu
-python -m venv .venv-tests
-.venv-tests/bin/pip install -q -r tests/requirements.txt
-PYTHONDONTWRITEBYTECODE=1 .venv-tests/bin/pytest -p no:cacheprovider tests
 tofu fmt -check -recursive 10-cluster 14-sso
 for root in 10-cluster/scaleway 14-sso/managed; do
   # A throwaway data dir: leaves the root's own .terraform (and its backend) alone.

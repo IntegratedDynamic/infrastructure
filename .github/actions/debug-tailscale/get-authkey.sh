@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Trades this job's GitHub OIDC token for a headscale preauth key (headscale-sts,
 # gitops repo services/platform/headscale). Writes `key=<key>` to $GITHUB_OUTPUT,
-# or nothing when headscale is unreachable. Tests: tests/test_debug_tailscale.py.
+# or nothing when headscale is unreachable.
 #
 # Reads LOGIN_SERVER, and the GitHub Actions variables ACTIONS_ID_TOKEN_REQUEST_*
 # and GITHUB_OUTPUT.
