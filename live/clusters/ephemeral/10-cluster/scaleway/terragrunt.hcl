@@ -40,10 +40,6 @@ terraform {
       # prod Let's Encrypt's rate limit (5 duplicate certs/week) would be burnt
       # by a few PR clusters.
       ["-var", "letsencrypt_staging=true"],
-      # crossplane-apps' tofu-apply-in-a-Workspace loop takes far longer to
-      # first-converge than the rest; an ephemeral run just wants the core
-      # platform up (confirmed live 2026-09-16, ephemeral cluster pr-109).
-      ["-var", "wait_all_domains_healthy=false"],
       # The PR's own head ref: unset locally, where infra_revision then
       # auto-detects the checked-out branch (variables.tf).
       get_env("HEAD_REF", "") != "" ? ["-var", "infra_revision=${get_env("HEAD_REF")}"] : [],

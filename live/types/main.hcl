@@ -32,6 +32,14 @@ inputs = {
   # why this moved.
   letsencrypt_staging = false
 
+  # No final "every domain is Healthy" Job: it kept the apply, and so the state
+  # lock, open for as long as the slowest Application took to converge, and a run
+  # cancelled meanwhile left the state incomplete (2026-11-26). So a successful
+  # apply does NOT mean the platform is healthy: look at the Applications. The
+  # signal itself is wanted back later, outside Terraform. The ordering gates
+  # between domains are unchanged.
+  wait_all_domains_healthy = false
+
   # infra#113: the whole platform-apps DAG of a main cluster. See
   # 10-cluster/modules/platform-apps-dag/variables.tf's own var.domains for
   # the field meanings, and that module's main.tf header comment for why the

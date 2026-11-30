@@ -164,20 +164,8 @@ variable "env_suffix" {
   nullable    = false
 }
 
-# Controls whether module.wait_all_domains_healthy (argocd.tf, moved to the
-# very end of this file's resource graph -- see that module's own comment)
-# actually runs. Confirmed live 2026-09-16 (ephemeral cluster pr-109):
-# crossplane-apps' own tofu-apply-in-a-Workspace loop (11-secrets/openbao
-# /managed, 12-monitoring/grafana/{bootstrap,managed}) takes far longer to
-# first-converge than every other domain -- fine to wait out on main's own
-# workspace (a genuine "the whole platform, including the slow stuff, is
-# done" confirmation), but not worth paying for on every ephemeral-cluster
-# test run, where the point is usually just "did the core platform + gitops
-# tree come up", not crossplane specifically. Default true: main's own
-# workspace keeps today's behavior unchanged; the ephemeral workflow
-# (scaleway-ephemeral.yml) sets this to false in its generated tfvars.
 variable "wait_all_domains_healthy" {
-  description = "Whether to run the final module.wait_all_domains_healthy gate (waits for every platform domain, crossplane-apps included, to be Synced+Healthy) at the end of apply. true for main's own workspace; the ephemeral workflow sets this false to skip crossplane's slow first-convergence."
+  description = "Whether apply ends with a Job waiting for every platform domain to be Synced+Healthy (module.platform_apps). Off for the Scaleway clusters, see live/types/main.hcl."
   type        = bool
   default     = true
 }
