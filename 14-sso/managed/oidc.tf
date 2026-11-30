@@ -55,16 +55,26 @@ resource "authentik_provider_oauth2" "oidc" {
   authorization_flow = data.authentik_flow.authorization.id
   invalidation_flow  = data.authentik_flow.invalidation.id
 
-  # Exact match only: a client may only ever be sent back to the URLs listed.
-  # redirect_uri_type is what authentik fills in itself; written out so the
-  # plan is empty (left out, every plan wanted to "update" it).
-  allowed_redirect_uris = [
-    for u in each.value.redirect_uris : {
-      matching_mode     = "strict"
-      url               = u
-      redirect_uri_type = "authorization"
-    }
-  ]
+  # A client may only ever be sent back to the URLs listed: exact match, or an
+  # explicit pattern where the URL holds a part unknown here (see
+  # var.oidc_clients). redirect_uri_type is what authentik fills in itself;
+  # written out so the plan is empty (left out, every plan wanted to "update" it).
+  allowed_redirect_uris = concat(
+    [
+      for u in each.value.redirect_uris : {
+        matching_mode     = "strict"
+        url               = u
+        redirect_uri_type = "authorization"
+      }
+    ],
+    [
+      for u in each.value.redirect_uri_patterns : {
+        matching_mode     = "regex"
+        url               = u
+        redirect_uri_type = "authorization"
+      }
+    ],
+  )
 
   # MUST be set: a provider created through the API/Terraform has NO grant
   # types by default, and authentik then answers every authorize request with

@@ -99,11 +99,14 @@ variable "oidc_clients" {
     name          = string
     client_id     = string
     client_type   = optional(string, "confidential")
-    redirect_uris = list(string)
-    groups        = list(string)
-    launch_url    = optional(string, "")
-    section       = optional(string, "")
-    hide_tile     = optional(bool, false)
+    redirect_uris = optional(list(string), [])
+    # Regular expressions (matched against the whole URI), for a client whose
+    # callback holds a part this root cannot know.
+    redirect_uri_patterns = optional(list(string), [])
+    groups                = list(string)
+    launch_url            = optional(string, "")
+    section               = optional(string, "")
+    hide_tile             = optional(bool, false)
   }))
   default     = {}
   description = <<-EOT
@@ -113,13 +116,19 @@ variable "oidc_clients" {
     to use the app (a binding on the application, which also decides whose
     "My applications" page lists it); what the app then grants inside itself
     (admin vs read-only...) is the app's own mapping of the `groups` claim.
-    `redirect_uris` are matched exactly.
+    `redirect_uris` are matched exactly, `redirect_uri_patterns` as regular
+    expressions; a client needs at least one of the two.
   EOT
+
+  validation {
+    condition     = alltrue([for c in var.oidc_clients : length(c.redirect_uris) + length(c.redirect_uri_patterns) > 0])
+    error_message = "Every OIDC client needs a redirect_uris or redirect_uri_patterns entry."
+  }
 }
 
 variable "oidc_client_secrets" {
   type        = map(string)
   sensitive   = true
   default     = {}
-  description = "Client secret of each confidential client in var.oidc_clients, keyed like it. Supplied as TF_VAR_oidc_client_secrets by the Workspace (the same secrets the Dex static clients used), never committed."
+  description = "Client secret of the confidential clients in var.oidc_clients, keyed like it; authentik generates one for a client that has no entry. Supplied as TF_VAR_oidc_client_secrets by the Workspace (the same secrets the Dex static clients used), never committed."
 }

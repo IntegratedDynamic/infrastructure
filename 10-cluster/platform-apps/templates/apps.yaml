@@ -19,6 +19,13 @@ metadata:
   namespace: argocd
   annotations:
     argocd.argoproj.io/sync-wave: {{ .wave | quote }}
+    {{- if .serverSideDiff }}
+    # Opt-in per app (`serverSideDiff: true`): compare with what the API server
+    # would store, defaulted fields included. For an upstream chart whose
+    # StatefulSet leaves volumeClaimTemplates' defaults out (compared whole, so
+    # permanently OutOfSync otherwise -- the wiki's PostgreSQL, seen on kind).
+    argocd.argoproj.io/compare-options: ServerSideDiff=true
+    {{- end }}
   # Cascade-deletes this app's own managed resources (its actual Deployment/
   # Service/etc.) before removing the Application object itself, instead of
   # the default "just forget about it, leave whatever it deployed running"
