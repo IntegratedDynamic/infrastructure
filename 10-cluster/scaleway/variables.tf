@@ -165,7 +165,13 @@ variable "env_suffix" {
 }
 
 variable "wait_all_domains_healthy" {
-  description = "Whether apply ends with a Job waiting for every platform domain to be Synced+Healthy (module.platform_apps). Off for the Scaleway clusters, see live/types/main.hcl."
+  description = "Whether apply creates the final Job that waits for every platform domain to be Synced+Healthy (module.platform_apps)."
+  type        = bool
+  default     = true
+}
+
+variable "wait_all_blocks_apply" {
+  description = "Whether the apply waits for that Job. Off for the Scaleway clusters (live/types/main.hcl): the Job runs on, and the gitops repo's Sensor cluster-deployed posts its outcome to Slack."
   type        = bool
   default     = true
 }

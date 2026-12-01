@@ -426,6 +426,7 @@ module "platform_apps" {
   gitops_revision          = local.effective_gitops_revision
   gitops_source_repo       = local.gitops_source_repo
   wait_all_domains_healthy = var.wait_all_domains_healthy
+  wait_all_blocks_apply    = var.wait_all_blocks_apply
 
   depends_on = [helm_release.argocd]
 }
