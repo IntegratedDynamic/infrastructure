@@ -100,5 +100,10 @@ resource "authentik_outpost" "rac" {
   config = jsonencode({
     kubernetes_namespace = "authentik"
     kubernetes_replicas  = 1
+    # Without authentik_host the outpost pod has no AUTHENTIK_HOST and exits ("environment
+    # variable AUTHENTIK_HOST not set", seen live). In-cluster Service (no DNS/TLS dependency),
+    # like the Workspace's own API calls; the browser-facing URL is the public one.
+    authentik_host         = var.authentik_url
+    authentik_host_browser = local.public_url
   })
 }
