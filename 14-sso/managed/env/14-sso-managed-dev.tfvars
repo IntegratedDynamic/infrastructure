@@ -122,5 +122,17 @@ oidc_clients = {
     groups        = ["platform-admins"]
     hide_tile     = true
   }
+  # Harbor, the platform's container registry. CONFIDENTIAL client (Harbor
+  # cannot do PKCE); the secret is random_password.harbor_client_secret
+  # (11-secrets/openbao/managed), read by the authentik-managed Workspace and by
+  # Harbor's own configuration. Everyone who may use the platform gets in; what a
+  # user can do inside Harbor is Harbor's own project/role mapping.
+  harbor = {
+    name          = "Harbor"
+    client_id     = "harbor"
+    redirect_uris = ["https://harbor.staging.scalepack.fr/c/oidc/callback"]
+    groups        = ["platform-users", "platform-admins"]
+    launch_url    = "https://harbor.staging.scalepack.fr"
+    section       = "Platform"
+  }
 }
-

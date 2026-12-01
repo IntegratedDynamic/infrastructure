@@ -412,6 +412,12 @@ resource "random_password" "crossview_client_secret" {
   special = false
 }
 
+# Harbor's OIDC client (confidential: Harbor cannot do a public PKCE client).
+resource "random_password" "harbor_client_secret" {
+  length  = 32
+  special = false
+}
+
 # Dex's kv/apps/dex/credentials object is no longer managed here (Dex was
 # removed, infra issue #135), but Terraform must NOT delete it: the `terraform`
 # policy (11-secrets/openbao/bootstrap) deliberately has no `delete` on
@@ -444,6 +450,7 @@ resource "vault_kv_secret_v2" "authentik_oidc_clients" {
     "grafana-client-secret"   = random_password.grafana_client_secret.result
     "openbao-client-secret"   = random_password.openbao_client_secret.result
     "crossview-client-secret" = random_password.crossview_client_secret.result
+    "harbor-client-secret"    = random_password.harbor_client_secret.result
   })
 }
 
@@ -832,6 +839,20 @@ resource "vault_kv_secret_v2" "loki_scaleway_s3_credentials" {
   data_json = jsonencode({
     SCW_ACCESS_KEY = data.terraform_remote_state.backup_scaleway.outputs.loki_workload_access_key
     SCW_SECRET_KEY = data.terraform_remote_state.backup_scaleway.outputs.loki_workload_secret_key
+  })
+}
+
+# apps/harbor/scaleway-s3-credentials — Harbor's own Object Storage credentials
+# for image blobs (gitops repo services/platform/harbor). Separate bucket + IAM
+# key from every other tool bucket (03-storage/scaleway/env/*.tfvars' harbor
+# entry), same "one bucket, one identity, per consumer, never shared" contract.
+resource "vault_kv_secret_v2" "harbor_scaleway_s3_credentials" {
+  mount = vault_mount.kv.path
+  name  = "apps/harbor/scaleway-s3-credentials"
+
+  data_json = jsonencode({
+    SCW_ACCESS_KEY = data.terraform_remote_state.backup_scaleway.outputs.harbor_workload_access_key
+    SCW_SECRET_KEY = data.terraform_remote_state.backup_scaleway.outputs.harbor_workload_secret_key
   })
 }
 
