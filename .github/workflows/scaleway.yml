@@ -119,7 +119,7 @@ jobs:
     # (unset or any other value = enabled). Manual dispatches are never
     # affected. A pause freezes the cluster as-is (skipping the 18:00 down
     # leaves it running).
-    if: github.event_name != 'schedule' || vars.SCALEWAY_CLUSTER_SCHEDULE_ENABLED != 'false'
+    if: inputs.command != 'recreate' && (github.event_name != 'schedule' || vars.SCALEWAY_CLUSTER_SCHEDULE_ENABLED != 'false')
     runs-on: ubuntu-latest
     # A from-scratch apply legitimately needs more than the 20m this started
     # at -- confirmed live 2026-08-25: module.wait_networking_healthy alone
@@ -136,15 +136,14 @@ jobs:
     # metrics captured for that exact window. 45m gives real margin without
     # masking a genuine hang either way; revisit with more data, or use
     # hard-destroy below to iterate faster while investigating.
-    # recreate runs both a teardown (a few minutes) and a cold start.
-    timeout-minutes: ${{ inputs.command == 'recreate' && 60 || 45 }}
+    timeout-minutes: 45
     # Fed by the environment input above -- carries SCW_ACCESS_KEY /
     # SCW_SECRET_KEY (and satisfies zizmor's secrets-in-environment audit).
     environment: ${{ inputs.environment || 'scaleway' }}
     permissions:
       contents: read
     # Provider creds exposed to the composite action via the job env (not inputs).
-    env:
+    env: &cluster_env
       SCW_ACCESS_KEY: ${{ secrets.SCW_ACCESS_KEY }}
       SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
       # State bucket's own dedicated identity (not the general CI identity
@@ -159,20 +158,11 @@ jobs:
       # here (it would override the variable's own "main" default).
       TF_VAR_gitops_revision: ${{ inputs.gitops_revision || 'main' }}
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - &checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
           fetch-depth: 1
-
-      # recreate: the teardown half, the step below is then the apply. A failed
-      # teardown stops the job.
-      - uses: ./.github/actions/terragrunt
-        if: inputs.command == 'recreate'
-        with:
-          unit: ${{ env.TG_UNIT }}
-          command: hard-destroy
-          state-backend: scaleway
-          infisical-oidc-audience: ''
 
       - uses: ./.github/actions/terragrunt
         with:
@@ -180,6 +170,44 @@ jobs:
           # The cron literal below MUST match the 'up' cron in on.schedule (no
           # way to reference it from an expression); a mismatch makes the up
           # run fall through to hard-destroy.
-          command: ${{ github.event_name == 'schedule' && (github.event.schedule == '5 10 * * *' && 'apply' || 'hard-destroy') || github.event_name == 'push' && 'apply' || inputs.command == 'recreate' && 'apply' || inputs.command }}
+          command: ${{ github.event_name == 'schedule' && (github.event.schedule == '5 10 * * *' && 'apply' || 'hard-destroy') || github.event_name == 'push' && 'apply' || inputs.command }}
           state-backend: scaleway
           infisical-oidc-audience: '' # this root doesn't consume Infisical
+
+  # command = recreate: a cold start on demand, as two jobs.
+  recreate-hard-destroy:
+    name: recreate / hard-destroy
+    if: inputs.command == 'recreate'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ inputs.environment || 'scaleway' }}
+    permissions:
+      contents: read
+    env: *cluster_env
+    steps:
+      - *checkout
+      - uses: ./.github/actions/terragrunt
+        with:
+          unit: ${{ env.TG_UNIT }}
+          command: hard-destroy
+          state-backend: scaleway
+          infisical-oidc-audience: ''
+
+  recreate-apply:
+    name: recreate / apply
+    # Skipped unless the teardown above ran and succeeded.
+    needs: recreate-hard-destroy
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: ${{ inputs.environment || 'scaleway' }}
+    permissions:
+      contents: read
+    env: *cluster_env
+    steps:
+      - *checkout
+      - uses: ./.github/actions/terragrunt
+        with:
+          unit: ${{ env.TG_UNIT }}
+          command: apply
+          state-backend: scaleway
+          infisical-oidc-audience: ''
