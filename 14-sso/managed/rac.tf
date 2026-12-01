@@ -105,5 +105,10 @@ resource "authentik_outpost" "rac" {
     # like the Workspace's own API calls; the browser-facing URL is the public one.
     authentik_host         = var.authentik_url
     authentik_host_browser = local.public_url
+    # REQUIRED by the RAC outpost: guacd is started with `-L <log_level>` read from this
+    # config by an unchecked type assertion, so a config without it panics at startup
+    # (seen live: "interface conversion: interface {} is nil, not string", startGuac).
+    # authentik's default outpost config has it; ours replaces that default.
+    log_level = "info"
   })
 }
