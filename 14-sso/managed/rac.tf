@@ -56,7 +56,8 @@ resource "authentik_provider_rac" "claude" {
   authorization_flow = data.authentik_flow.authorization.id
   # A session closes after this long; the tmux/Claude process in the pod survives.
   connection_expiry = "hours=8"
-  settings = yamlencode({
+  # JSON, not YAML: the provider json.Unmarshal()s this field (authentik's UI shows YAML).
+  settings = jsonencode({
     username      = "claude"
     "private-key" = var.claude_ssh_private_key
   })
