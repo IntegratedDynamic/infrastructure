@@ -59,6 +59,30 @@ inputs = {
   workspace_name = "${local.slug}-${local.instance}" # "03-storage-scaleway-main"
 }
 
+# A transient network error runs the command again instead of failing the run: an
+# apply resumes from its state. Patterns match the error's text on one line.
+# Only add errors that a second attempt can fix: a failed wait Job or a timeout
+# must stay a failure (the CI job is cut after 45 min).
+errors {
+  retry "transient" {
+    retryable_errors = concat(
+      get_default_retryable_errors(), # replaced, not extended, by this block
+      [
+        # A Helm chart download (GitHub releases answered 618, 2026-12-01).
+        "Error locating chart.*failed to fetch",
+        # An HTTPS API dropping the connection (a Kapsule API server right after
+        # its node pool was created, 2026-12-01).
+        "Kubernetes cluster unreachable",
+        "\"https://[^\"]+\": +EOF",
+        "\"https://[^\"]+\".*connection reset by peer",
+        "\"https://[^\"]+\".*TLS handshake timeout",
+      ],
+    )
+    max_attempts       = 3
+    sleep_interval_sec = 30
+  }
+}
+
 # One bucket per root, created by 00-foundation/scaleway. The state credentials
 # are the usual AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY (CLAUDE.md "Setup").
 remote_state {
