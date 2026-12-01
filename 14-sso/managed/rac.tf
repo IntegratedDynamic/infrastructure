@@ -42,12 +42,11 @@ variable "claude_remote_groups" {
   }
 }
 
-# The RAC outpost is deployed by authentik itself, through this connection to the
-# cluster it runs in (the embedded outpost only serves proxy providers).
-resource "authentik_service_connection_kubernetes" "local" {
-  name       = "Local Kubernetes Cluster"
-  local      = true
-  verify_ssl = true
+# The RAC outpost is deployed by authentik itself, through its connection to the
+# cluster it runs in (the embedded outpost only serves proxy providers). authentik
+# already ships that connection: read it, creating it fails ("name already exists").
+data "authentik_service_connection_kubernetes" "local" {
+  name = "Local Kubernetes Cluster"
 }
 
 resource "authentik_provider_rac" "claude" {
@@ -96,7 +95,7 @@ resource "authentik_outpost" "rac" {
   name               = "rac"
   type               = "rac"
   protocol_providers = [authentik_provider_rac.claude[0].id]
-  service_connection = authentik_service_connection_kubernetes.local.id
+  service_connection = data.authentik_service_connection_kubernetes.local.id
   config = jsonencode({
     kubernetes_namespace = "authentik"
     kubernetes_replicas  = 1
