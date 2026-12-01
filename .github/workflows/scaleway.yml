@@ -63,9 +63,12 @@ on:
           OpenTofu command (apply = up, destroy = down, hard-destroy = fast
           down -- strips helm_release/kubernetes_* from state first, so
           destroy only has the Scaleway cluster left to delete; skips
-          graceful in-cluster teardown, fine for this disposable cluster).
+          graceful in-cluster teardown, fine for this disposable cluster;
+          recreate = hard-destroy then apply, a cold start on demand. It takes
+          no backup first: whatever was written since the last Velero snapshot
+          is lost).
         type: choice
-        options: [plan, apply, destroy, hard-destroy]
+        options: [plan, apply, destroy, hard-destroy, recreate]
         default: plan
       environment:
         description: >
@@ -90,8 +93,10 @@ on:
 
 concurrency:
   # Serialize everything that writes this root's state (apply/destroy never
-  # cancel mid-flight) -- guards against two manual dispatches racing.
-  group: scaleway-${{ github.ref }}
+  # cancel mid-flight). One group per environment, whatever the ref: there is
+  # one state, and the action's failure cleanup force-unlocks it assuming no
+  # other run can hold the lock.
+  group: scaleway-${{ inputs.environment || 'scaleway' }}
   cancel-in-progress: false
 
 permissions:
@@ -131,7 +136,8 @@ jobs:
     # metrics captured for that exact window. 45m gives real margin without
     # masking a genuine hang either way; revisit with more data, or use
     # hard-destroy below to iterate faster while investigating.
-    timeout-minutes: 45
+    # recreate runs both a teardown (a few minutes) and a cold start.
+    timeout-minutes: ${{ inputs.command == 'recreate' && 60 || 45 }}
     # Fed by the environment input above -- carries SCW_ACCESS_KEY /
     # SCW_SECRET_KEY (and satisfies zizmor's secrets-in-environment audit).
     environment: ${{ inputs.environment || 'scaleway' }}
@@ -158,12 +164,22 @@ jobs:
           persist-credentials: false
           fetch-depth: 1
 
+      # recreate: the teardown half, the step below is then the apply. A failed
+      # teardown stops the job.
+      - uses: ./.github/actions/terraform
+        if: inputs.command == 'recreate'
+        with:
+          unit: ${{ env.TG_UNIT }}
+          command: hard-destroy
+          state-backend: scaleway
+          infisical-oidc-audience: ''
+
       - uses: ./.github/actions/terraform
         with:
           unit: ${{ env.TG_UNIT }}
           # The cron literal below MUST match the 'up' cron in on.schedule (no
           # way to reference it from an expression); a mismatch makes the up
           # run fall through to hard-destroy.
-          command: ${{ github.event_name == 'schedule' && (github.event.schedule == '5 10 * * *' && 'apply' || 'hard-destroy') || github.event_name == 'push' && 'apply' || inputs.command }}
+          command: ${{ github.event_name == 'schedule' && (github.event.schedule == '5 10 * * *' && 'apply' || 'hard-destroy') || github.event_name == 'push' && 'apply' || inputs.command == 'recreate' && 'apply' || inputs.command }}
           state-backend: scaleway
           infisical-oidc-audience: '' # this root doesn't consume Infisical
