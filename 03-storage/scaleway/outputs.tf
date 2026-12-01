@@ -113,3 +113,21 @@ output "argo_workflows_logs_workload_secret_key" {
   description = "Secret access key for the scoped Argo Workflows log-archive Kubernetes workload identity."
   value       = module.buckets["argo_workflows_logs"].secret_key
 }
+
+# ── Harbor registry (separate bucket + identity) ─────────────────────────────
+
+output "harbor_bucket_name" {
+  description = "Provisioned Harbor image-storage bucket name."
+  value       = module.buckets["harbor"].bucket_name
+}
+
+output "harbor_workload_access_key" {
+  description = "Public access key for the scoped Harbor Kubernetes workload identity."
+  value       = module.buckets["harbor"].access_key
+}
+
+output "harbor_workload_secret_key" {
+  sensitive   = true
+  description = "Secret access key for the scoped Harbor Kubernetes workload identity."
+  value       = module.buckets["harbor"].secret_key
+}

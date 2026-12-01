@@ -21,6 +21,8 @@ module "buckets" {
   noncurrent_version_expiry_days  = coalesce(each.value.noncurrent_version_expiry_days, var.noncurrent_version_expiry_days)
   cold_storage_enabled            = coalesce(each.value.cold_storage_enabled, var.cold_storage_enabled)
   cold_storage_transition_days    = coalesce(each.value.cold_storage_transition_days, var.cold_storage_transition_days)
+  # false = objects never expire (a registry's blobs must not age out).
+  expiration_enabled              = each.value.expiration_enabled == null ? true : each.value.expiration_enabled
 
   project_id                        = var.project_id
   identity_application_name         = "${each.value.identity_app_prefix}-${var.workspace_name}"
