@@ -20,7 +20,9 @@ variable "claude_ssh_private_key" {
 }
 
 locals {
-  claude_ssh_ready = startswith(var.claude_ssh_private_key, "-----BEGIN")
+  # nonsensitive: only the yes/no is revealed, never the key. for_each/count cannot
+  # take a sensitive value.
+  claude_ssh_ready = nonsensitive(startswith(var.claude_ssh_private_key, "-----BEGIN"))
 }
 
 variable "claude_ssh_host" {
