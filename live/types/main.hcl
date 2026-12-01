@@ -164,6 +164,17 @@ inputs = {
       needs_backups = true
     }
 
+    # Harbor, the in-cluster container registry. needs_secrets: its ExternalSecrets
+    # (and the `eso-generate` policy behind them); needs_backups: its first wave
+    # restores the PostgreSQL volume before an empty one is created;
+    # needs_networking_controllers: cert-manager's CRDs for the token certificate.
+    harbor-apps = {
+      value_files                  = ["values-harbor.yaml"]
+      needs_secrets                = true
+      needs_backups                = true
+      needs_networking_controllers = true
+    }
+
     # ── grafana, extracted from gitops repo (infra#84 follow-up) ──
     #
     # (dex-apps and argocd-config-apps used to sit next to it and are gone with

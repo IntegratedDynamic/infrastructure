@@ -1,0 +1,24 @@
+# harbor-apps -- Harbor, the platform's container registry. All of it lives in
+# the gitops repo (services/platform/harbor, see its README); what is NOT in
+# Kubernetes is the harbor bucket (03-storage), its credentials and the OIDC
+# client secret (11-secrets/openbao/managed) and the authentik client (14-sso/managed).
+#
+#  - wave 0 harbor-restore: puts Harbor's PostgreSQL volume back from the latest
+#    Velero snapshot BEFORE the database would create an empty one (same
+#    reasoning as authentik-restore, values-sso.yaml: here, not in backups-apps,
+#    so a failing restore holds back only Harbor). Hence `needs_backups`.
+#  - wave 1 harbor-secret: the ESO-generated secrets pushed to OpenBao, and the
+#    one Secret Harbor reads. In THIS domain, not secrets-apps, for the same
+#    reason authentik-secret is (it needs the `eso-generate` policy applied by a
+#    Workspace downstream of the secrets gate). Hence `needs_secrets`.
+#  - wave 2 harbor: the upstream chart + PostgreSQL + a cert-manager Certificate
+#    (the registry token key), hence `needs_networking_controllers`.
+#  - harbor-gateway (harbor.<domain> HTTPRoute) is in networking-resources-apps'
+#    wave 1 (values-networking-resources.yaml), like every other product's route.
+#
+# SSO is not a startup dependency: OIDC is configured afterwards (a Workspace),
+# the local admin account works without authentik.
+apps:
+  - {name: harbor-restore, namespace: harbor, chartPath: services/platform/harbor/restore, valueFile: values.yaml, wave: "0"}
+  - {name: harbor-secret, namespace: harbor, chartPath: services/platform/harbor/secret, valueFile: values.yaml, wave: "1"}
+  - {name: harbor, namespace: harbor, chartPath: services/platform/harbor/chart, valueFile: values.yaml, wave: "2"}
