@@ -149,5 +149,5 @@ from `workspace_name` also renames live resources.
   variables and are stored in saved plan files.
 - **Terragrunt logs go to stderr**, tofu's output to stdout, so
   `terragrunt state list | …` and `terragrunt output -json | jq` work as with `tofu`.
-- **In CI**, `.github/actions/terraform` takes a `unit` input. OpenTofu and
+- **In CI**, `.github/actions/terragrunt` takes a `unit` input. OpenTofu and
   Terragrunt come from `mise.toml` through `jdx/mise-action`.

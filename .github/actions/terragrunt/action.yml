@@ -1,4 +1,4 @@
-name: OpenTofu
+name: Terragrunt
 description: >
   Run one Terragrunt unit (live/<unit>) with OpenTofu: set up OpenTofu and
   Terragrunt, optionally mint an Infisical OIDC token, authenticate the
@@ -17,7 +17,7 @@ description: >
     - "scaleway": no role assumed — SCALEWAY_STATE_ACCESS_KEY/SCALEWAY_STATE_SECRET_KEY
                  (already in the job env below) are exported as
                  AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY just for the backend,
-                 since Terraform's s3 backend only ever reads those two literal
+                 since OpenTofu's s3 backend only ever reads those two literal
                  env var names. Deliberately NOT the same pair as the
                  `provider "scaleway" {}` credentials (SCW_ACCESS_KEY/
                  SCW_SECRET_KEY, a general-purpose CI identity) — that identity
@@ -34,8 +34,7 @@ description: >
                  two collide) — e.g. 10-cluster/scaleway.
 
   This action takes NO secret inputs. Provider credentials are read from the
-  calling job's environment (set them there — the reusable terraform.yml workflow
-  does, sourcing SCW_ACCESS_KEY/SCW_SECRET_KEY from its `secrets:` block):
+  calling job's environment (set them there, as scaleway.yml does):
     - SCW_ACCESS_KEY / SCW_SECRET_KEY          (Scaleway API key, provider auth)
     - SCALEWAY_STATE_ACCESS_KEY / _SECRET_KEY  (state-backend: scaleway only)
     - SCW_DEFAULT_ORGANIZATION_ID / _PROJECT_ID
@@ -54,11 +53,11 @@ inputs:
       OpenTofu command to run: plan | apply | destroy | hard-destroy.
       hard-destroy strips every helm_release/kubernetes_* resource (plus the
       velero-namespace finalizer workaround) from state before destroying,
-      so the only thing left for `terraform destroy` to actually do is
+      so the only thing left for the destroy to actually do is
       delete the underlying cluster -- skips all graceful in-cluster
       teardown, only safe for a disposable cluster where
       delete_additional_resources = true already covers cleanup of what the
-      workloads provisioned outside Terraform (e.g. LoadBalancers).
+      workloads provisioned outside OpenTofu (e.g. LoadBalancers).
     required: false
     default: plan
   state-backend:
@@ -71,7 +70,7 @@ inputs:
     default: aws
   aws-role-arn:
     description: >
-      ARN of the IAM role to assume via OIDC (Terraform-state R/W). Required
+      ARN of the IAM role to assume via OIDC (state R/W). Required
       when state-backend is "aws"; ignored when "scaleway".
     required: false
   aws-region:
@@ -139,7 +138,7 @@ runs:
         # from the job env.
       run: |
         set -euo pipefail
-        # Terraform's s3 backend only ever reads these two literal env var names,
+        # OpenTofu's s3 backend only ever reads these two literal env var names,
         # regardless of which S3-compatible endpoint the backend block points at
         # (see 00-foundation/scaleway/README.md's "Cross-root reads need no
         # manual credential setup" section for why a backend block can't just
@@ -160,11 +159,11 @@ runs:
     # `tofu destroy` only has the cloud-provider resources left to
     # actually delete (deleting the cluster itself takes everything inside
     # it with it -- 100x faster than a graceful Helm-uninstall-by-
-    # Helm-uninstall teardown). `state rm` only touches Terraform's
+    # Helm-uninstall teardown). `state rm` only touches OpenTofu's
     # bookkeeping, never the live resources -- nothing here calls the
     # Kubernetes API. Confirmed live 2026-08-25: delete_additional_resources
     # = true on scaleway_k8s_cluster.this already covers the LoadBalancer
-    # envoy-gateway's Gateway resource creates outside Terraform, so nothing
+    # envoy-gateway's Gateway resource creates outside OpenTofu, so nothing
     # gets orphaned by skipping the graceful path.
     - name: Strip in-cluster resources from state (hard-destroy)
       if: inputs.command == 'hard-destroy'
@@ -202,7 +201,7 @@ runs:
           echo "$addrs" | tr '\n' '\0' | xargs -0 terragrunt state rm
         fi
 
-    - name: OpenTofu ${{ inputs.command }}
+    - name: Terragrunt ${{ inputs.command }}
       shell: bash
       working-directory: live/${{ inputs.unit }}
       env:
@@ -223,7 +222,7 @@ runs:
 
     # Confirmed live (2026-08-26, three separate times in one session): this
     # job's own timeout-minutes ceiling, or a manual `gh run cancel`, kills
-    # the runner mid-apply/destroy before Terraform's own S3 native lock
+    # the runner mid-apply/destroy before OpenTofu's own S3 native lock
     # (use_lockfile) gets released -- every subsequent run then fails
     # immediately on "Error acquiring the state lock" until an admin
     # manually runs `tofu force-unlock`. GitHub Actions still runs

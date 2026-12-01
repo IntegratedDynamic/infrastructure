@@ -1,6 +1,6 @@
-name: OpenTofu — Scaleway ephemeral cluster
+name: Terragrunt — Scaleway ephemeral cluster
 
-run-name: "OpenTofu ${{ (github.event.action == 'closed' || github.event.action == 'unlabeled') && 'hard-destroy' || 'apply' }} — Ephemeral Cluster pr-${{ github.event.pull_request.number }} @ ${{ github.event.pull_request.head.ref }}"
+run-name: "Terragrunt ${{ (github.event.action == 'closed' || github.event.action == 'unlabeled') && 'hard-destroy' || 'apply' }} — Ephemeral Cluster pr-${{ github.event.pull_request.number }} @ ${{ github.event.pull_request.head.ref }}"
 
 # Companion to scaleway.yml's manual workflow_dispatch path (iteration 1,
 # unchanged, still the proven route for main's own 10-cluster-scaleway-staging
@@ -60,7 +60,7 @@ env:
   TG_UNIT: clusters/ephemeral/10-cluster/scaleway
 
 jobs:
-  terraform:
+  terragrunt:
     # unlabeled's own payload already reflects the label's REMOVAL -- it's
     # gone from pull_request.labels by the time this evaluates, so the
     # `contains` check alone would never fire the destroy this event is
@@ -101,7 +101,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 1
 
-      - uses: ./.github/actions/terraform
+      - uses: ./.github/actions/terragrunt
         with:
           unit: ${{ env.TG_UNIT }}
           command: ${{ (github.event.action == 'closed' || github.event.action == 'unlabeled') && 'hard-destroy' || 'apply' }}

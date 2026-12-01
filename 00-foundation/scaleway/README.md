@@ -65,7 +65,7 @@ was purely this rehearsal). Findings:
   / `-backend-config="secret_key=..."` (from a gitignored file, never
   committed) at `tofu init`, leaving ambient `AWS_ACCESS_KEY_ID`/
   `AWS_SECRET_ACCESS_KEY` free for a real AWS provider. Still needs
-  `.github/actions/terraform/action.yml` updated to do this for CI before any
+  `.github/actions/terragrunt/action.yml` updated to do this for CI before any
   such root migrates — out of scope for this rehearsal, in scope for the real
   rollout.
 - **Endpoint/path style confirmed.** Scaleway's S3-compatible endpoint is
@@ -112,7 +112,7 @@ migration: `03-storage/scaleway`'s `loki`/`tempo` buckets' live
 commit was never actually applied. Left alone; not this migration's job to
 fix.
 
-**Follow-up, since resolved by Terragrunt (`live/`)**: `.github/actions/terraform/action.yml`
+**Follow-up, since resolved by Terragrunt (`live/`)**: `.github/actions/terragrunt/action.yml`
 used to only assume an AWS role for backend state R/W, and the roots with a real
 `provider "aws"` block (`02-encryption/aws`, `01-iam/bootstrap/aws`) could not
 share `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` between that provider and a
