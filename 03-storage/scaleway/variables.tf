@@ -16,6 +16,7 @@ variable "buckets" {
     noncurrent_version_expiry_days  = optional(number)
     cold_storage_enabled            = optional(bool)
     cold_storage_transition_days    = optional(number)
+    expiration_enabled              = optional(bool)
   }))
 }
 

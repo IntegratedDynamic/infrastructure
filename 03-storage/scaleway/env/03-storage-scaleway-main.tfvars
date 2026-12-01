@@ -105,4 +105,20 @@ buckets = {
     retention_days        = 1
     cold_storage_enabled  = false
   }
+  harbor = {
+    bucket_name             = "registry-harbor-dev-id"
+    identity_app_prefix     = "registry-harbor-k8s"
+    identity_policy_prefix  = "registry-harbor-objects"
+    identity_purpose        = "grants Harbor object read/write for container image blobs"
+    api_key_purpose         = "Harbor registry storage credentials"
+    api_key_consumer        = "Consumed via OpenBao (kv/apps/harbor/scaleway-s3-credentials) → ESO → Kubernetes Secret"
+
+    # Image blobs are the registry's durable data and must outlive every cluster:
+    # no expiry at all (Harbor's own garbage collection deletes what is
+    # unreferenced), no versioning (blobs are content-addressed and immutable), no
+    # GLACIER (a pull of a cold layer would fail).
+    versioning_enabled    = false
+    expiration_enabled    = false
+    cold_storage_enabled  = false
+  }
 }
