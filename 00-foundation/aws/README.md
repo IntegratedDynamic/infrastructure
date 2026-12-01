@@ -64,7 +64,7 @@ place, so the guardrail system is gone along with it.
 
 Every workflow in `.github/workflows/` assumes this one role (via
 `vars.AWS_TERRAFORM_ROLE_ARN`) for every root's `plan`/`apply`/`destroy` — see
-the composite action in `.github/actions/terraform/`.
+the composite action in `.github/actions/terragrunt/`.
 
 ## State
 

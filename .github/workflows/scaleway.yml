@@ -1,5 +1,5 @@
 
-name: OpenTofu — Scaleway cluster
+name: Terragrunt — Scaleway cluster
 
 # Makes the run list self-explanatory (default would be the workflow name
 # for every run, indistinguishable at a glance) while staying close to the
@@ -11,9 +11,9 @@ name: OpenTofu — Scaleway cluster
 # checkout step only ever surfaces a commit hash, not a branch name; only
 # the run list's own branch column shows it otherwise, easy to miss once
 # you're inside a run looking at its logs.
-run-name: "OpenTofu ${{ inputs.command || (github.event_name == 'push' && 'apply (merge to main)' || 'scheduled up/down') }} — Scaleway cluster (env: ${{ inputs.environment || 'scaleway' }}) @ ${{ github.ref_name }}"
+run-name: "Terragrunt ${{ inputs.command || (github.event_name == 'push' && 'apply (merge to main)' || 'scheduled up/down') }} — Scaleway cluster (env: ${{ inputs.environment || 'scaleway' }}) @ ${{ github.ref_name }}"
 
-# Drives 10-cluster/scaleway through the .github/actions/terraform composite action.
+# Drives 10-cluster/scaleway through the .github/actions/terragrunt composite action.
 #
 # Iteration 1 (2026-08-25): workflow_dispatch only, mirroring a local
 # `tofu plan|apply|destroy` 1:1 (apply = up, destroy = down). This root's
@@ -113,7 +113,7 @@ env:
   TG_UNIT: clusters/staging/10-cluster/scaleway
 
 jobs:
-  terraform:
+  terragrunt:
     # Pause switch for the office-hours schedule: set the repo variable
     # SCALEWAY_CLUSTER_SCHEDULE_ENABLED to 'false' to skip scheduled runs
     # (unset or any other value = enabled). Manual dispatches are never
@@ -166,7 +166,7 @@ jobs:
 
       # recreate: the teardown half, the step below is then the apply. A failed
       # teardown stops the job.
-      - uses: ./.github/actions/terraform
+      - uses: ./.github/actions/terragrunt
         if: inputs.command == 'recreate'
         with:
           unit: ${{ env.TG_UNIT }}
@@ -174,7 +174,7 @@ jobs:
           state-backend: scaleway
           infisical-oidc-audience: ''
 
-      - uses: ./.github/actions/terraform
+      - uses: ./.github/actions/terragrunt
         with:
           unit: ${{ env.TG_UNIT }}
           # The cron literal below MUST match the 'up' cron in on.schedule (no

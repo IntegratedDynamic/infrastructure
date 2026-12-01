@@ -121,7 +121,7 @@ run = 'sudo wg-quick down "$(pwd)/generated/${usage_peer?}.conf"'
 # ── Scaleway (10-cluster/scaleway) ───────────────────────────────────────────
 # Local-admin fallback for iterating on this root directly -- CI down (e.g.
 # a GitHub Actions outage), or just faster than a push+dispatch round-trip.
-# Mirrors .github/actions/terraform/action.yml's own apply/destroy/
+# Mirrors .github/actions/terragrunt/action.yml's own apply/destroy/
 # hard-destroy commands exactly. They run the Terragrunt unit
 # live/clusters/staging/10-cluster/scaleway (state key and env/*.tfvars derived from that
 # path by live/root.hcl; no `workspace select` any more). Exports
@@ -169,7 +169,7 @@ if [ -z "$addrs" ]; then
 else
   echo "$addrs"
   # NUL-delimited: plain xargs mangles for_each-keyed addresses (their embedded
-  # quotes), see the same fix in .github/actions/terraform/action.yml.
+  # quotes), see the same fix in .github/actions/terragrunt/action.yml.
   echo "$addrs" | tr '\\n' '\\0' | xargs -0 terragrunt state rm
 fi
 terragrunt destroy -auto-approve

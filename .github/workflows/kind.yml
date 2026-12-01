@@ -8,7 +8,7 @@ name: kind — fast platform-apps DAG validation
 # scaleway-ephemeral.yml) -- see 10-cluster/kind/argocd.tf and main.tf for
 # what's deliberately dropped/kept and why.
 #
-# Deliberately NOT routed through .github/actions/terraform: that action is
+# Deliberately NOT routed through .github/actions/terragrunt: that action is
 # entirely S3-backend-oriented (AWS OIDC role assumption or Scaleway backend
 # creds, lock cleanup). 10-cluster/kind has no remote state at all -- the kind
 # cluster and its kubeconfig are both ephemeral within this one job and die

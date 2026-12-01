@@ -352,7 +352,7 @@ modules/
                                #   the confirmed backend config (S3 native
                                #   locking works, path-style + skip_s3_checksum
                                #   required) and the still-open follow-up
-                               #   (.github/actions/terraform/action.yml isn't
+                               #   (.github/actions/terragrunt/action.yml isn't
                                #   updated for Scaleway-hosted backends yet).
 01-iam/                        # domain: IAM identities & grants (non-AWS)
   bootstrap/
@@ -535,7 +535,7 @@ README for why). `terraform-state-access` (the role every workflow assumes
 by default) is scoped to exactly S3 read/write on the AWS state bucket — no
 IAM-management capability at all — but is now only load-bearing for roots
 that still live there (none any more); its continued presence
-in `.github/actions/terraform/action.yml` as a required input is dead weight
+in `.github/actions/terragrunt/action.yml` as a required input is dead weight
 for every migrated root's workflow until that action is updated to pass
 Scaleway credentials instead (follow-up work, not yet done). Only one other
 role exists, `01-iam/bootstrap/aws`'s `openbao-unseal-ci`, and it's narrowly
@@ -743,7 +743,7 @@ each file with cross-root reads defines one `local.scaleway_state_backend`
 merged into every `config` block instead of repeating those five lines per
 data source.
 
-**Known follow-up, not yet done**: `.github/actions/terraform/action.yml`
+**Known follow-up, not yet done**: `.github/actions/terragrunt/action.yml`
 still only knows how to assume an AWS role for backend state R/W — every
 migrated root's workflow needs it updated to pass Scaleway credentials via
 `-backend-config` instead (needed *specifically* for roots that also carry a
@@ -865,7 +865,7 @@ once the headscale path has been seen working on `main`.
 
 **Internal vs external secrets (two lifecycles, one layout `kv/apps/<app>/...`)**: an *external* secret (someone must supply the value: a Slack token, a GitHub App key...) lives in `kv/apps/<app>/credentials`, owned by Terraform as described here — a human seed apply when one is first introduced is expected and unavoidable. An *internal* secret (a purely random string nobody outside the cluster needs) lives in `kv/apps/<app>/eso-generated` and is generated in-cluster by ESO, in the consumer's own chart: `Password` generators -> local Secret -> `PushSecret` (`updatePolicy: IfNotExists`, whole Secret in one object) -> OpenBao -> `ExternalSecret`. No Terraform apply or Crossplane Workspace sits on its path, which removes the chicken-and-egg (a Workspace downstream of the secrets gate cannot create a secret that gate waits for). Terraform never declares an object named `eso-generated`. The `eso-generate` policy (`11-secrets/openbao/managed`) scopes ESO to exactly `kv/{data,metadata}/apps/+/eso-generated`; see its comment for why it cannot be create-only (overwrite protection is the PushSecret's `IfNotExists`) and why it repeats `read` (Vault applies only the most specific matching rule). Reference implementation: `gitops` `services/platform/authentik/secret`. Existing random secrets in `11-secrets/openbao/managed` migrate opportunistically, not in bulk. The goal is that a **fresh cluster is reproducible from git with no manual step**. A secret that can't be generated (issued by a third party) still gets its `vault_kv_secret_v2` resource there, fed through a `sensitive` variable, like `secrets_sync_github_eso_private_key`; secrets Terraform can mint itself use `random_password`. If delivering such a value to the Crossplane-applied Workspace is the hard part, solve that (it is the real work) rather than falling back to a manual write. Applying that root is itself done through Crossplane (the unattended `openbao-managed` Workspace), the convenient path — prefer it to a local `tofu apply`.
 
-**Per-instance variables**: a root declares them in `env/<root-path-flattened>-<instance>.tfvars`; Terragrunt picks the file from the unit's path ("Terragrunt (`live/`)" above). The `*/managed` roots keep the former workspace convention, since Crossplane runs `tofu` on them directly: the filename is the OpenTofu workspace name. The reusable **composite action `.github/actions/terraform`** takes `unit` (a Terragrunt unit under `live/`) + `command` (`plan`/`apply`/`destroy`/`hard-destroy`) + `state-backend` + `aws-role-arn` (all non-secret inputs) and runs `terragrunt` in that unit, after minting an Infisical OIDC token (skippable) and assuming the AWS role via OIDC. The action takes **no secret inputs**: provider credentials (`SCW_*`, `INFISICAL_MACHINE_IDENTITY_ID`) are read from the job env. The calling **workflow** owns the trigger→command mapping (push → apply, schedule → destroy, else plan), the `concurrency` guard, and the `environment` that scopes credentials — Scaleway keys live in the `scaleway` environment and are exposed to the action as job `env:` (never as plain inputs). The repo must be checked out before calling the action (it is a local action). Per-run values a unit reads with `get_env()` (`PR_NUMBER`, `HEAD_REF`, see `live/clusters/ephemeral`) are set in the job `env:` like the credentials.
+**Per-instance variables**: a root declares them in `env/<root-path-flattened>-<instance>.tfvars`; Terragrunt picks the file from the unit's path ("Terragrunt (`live/`)" above). The `*/managed` roots keep the former workspace convention, since Crossplane runs `tofu` on them directly: the filename is the OpenTofu workspace name. The reusable **composite action `.github/actions/terragrunt`** takes `unit` (a Terragrunt unit under `live/`) + `command` (`plan`/`apply`/`destroy`/`hard-destroy`) + `state-backend` + `aws-role-arn` (all non-secret inputs) and runs `terragrunt` in that unit, after minting an Infisical OIDC token (skippable) and assuming the AWS role via OIDC. The action takes **no secret inputs**: provider credentials (`SCW_*`, `INFISICAL_MACHINE_IDENTITY_ID`) are read from the job env. The calling **workflow** owns the trigger→command mapping (push → apply, schedule → destroy, else plan), the `concurrency` guard, and the `environment` that scopes credentials — Scaleway keys live in the `scaleway` environment and are exposed to the action as job `env:` (never as plain inputs). The repo must be checked out before calling the action (it is a local action). Per-run values a unit reads with `get_env()` (`PR_NUMBER`, `HEAD_REF`, see `live/clusters/ephemeral`) are set in the job `env:` like the credentials.
 
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
