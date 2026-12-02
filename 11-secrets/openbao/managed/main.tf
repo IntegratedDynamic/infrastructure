@@ -236,6 +236,12 @@ resource "vault_policy" "eso_read" {
     path "kv/metadata/apps/service-claude-remote/grafana" {
       capabilities = ["deny"]
     }
+    path "kv/data/apps/service-claude-worker/credentials" {
+      capabilities = ["deny"]
+    }
+    path "kv/metadata/apps/service-claude-worker/credentials" {
+      capabilities = ["deny"]
+    }
     path "kv/data/apps/service-claude-worker/webhook" {
       capabilities = ["deny"]
     }
@@ -250,6 +256,12 @@ resource "vault_policy" "service_claude_worker_read" {
   name = "service-claude-worker-read"
 
   policy = <<-EOT
+    path "kv/data/apps/service-claude-worker/credentials" {
+      capabilities = ["read"]
+    }
+    path "kv/metadata/apps/service-claude-worker/credentials" {
+      capabilities = ["read"]
+    }
     path "kv/data/apps/service-claude-worker/webhook" {
       capabilities = ["read"]
     }
@@ -601,6 +613,19 @@ resource "vault_kv_secret_v2" "service_claude_remote_credentials" {
   name  = "apps/service-claude-remote/credentials"
 
   data_json = jsonencode(var.service_claude_remote_github_app)
+
+  lifecycle {
+    ignore_changes = [data_json]
+  }
+}
+
+# GitHub App credentials of the claude-worker Jobs (kv/apps/service-claude-worker/credentials),
+# EXTERNAL: values come from var.service_claude_worker_github_app (see variables.tf).
+resource "vault_kv_secret_v2" "service_claude_worker_credentials" {
+  mount = vault_mount.kv.path
+  name  = "apps/service-claude-worker/credentials"
+
+  data_json = jsonencode(var.service_claude_worker_github_app)
 
   lifecycle {
     ignore_changes = [data_json]
