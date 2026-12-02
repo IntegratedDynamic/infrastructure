@@ -138,6 +138,13 @@ inputs = {
     # Established first. A GATE (the seventh, see platform-apps-dag/main.tf):
     # bootstrap's `demo` ships an HTTPScaledObject (CRD from the HTTP Add-on)
     # and its first sync would fail if it raced ahead of this domain.
+    # kagent (services/platform/kagent in gitops): agent platform + its PostgreSQL. Uses ESO
+    # (Password generator, connection-string secret), so it waits for secrets-apps.
+    kagent-apps = {
+      value_files   = ["values-kagent.yaml"]
+      needs_secrets = true
+    }
+
     keda-apps = {
       value_files = ["values-keda.yaml"]
       needs_crds  = true
