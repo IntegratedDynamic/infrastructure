@@ -1,0 +1,5 @@
+# kagent -- agent platform (services/platform/kagent in the gitops repo): the vendor chart 1.0.1
+# plus its PostgreSQL. Needs ESO (the Password generator and the connection-string secret), so it
+# is gated on secrets-apps. The agents (poc/kagent in service-claude-worker) are a separate app.
+apps:
+  - {name: kagent-platform, namespace: kagent, chartPath: services/platform/kagent/chart, valueFile: values-scaleway.yaml, wave: "0"}
