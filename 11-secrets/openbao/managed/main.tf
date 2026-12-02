@@ -242,6 +242,12 @@ resource "vault_policy" "eso_read" {
     path "kv/metadata/apps/service-claude-worker/credentials" {
       capabilities = ["deny"]
     }
+    path "kv/data/apps/service-claude-worker/claude" {
+      capabilities = ["deny"]
+    }
+    path "kv/metadata/apps/service-claude-worker/claude" {
+      capabilities = ["deny"]
+    }
     path "kv/data/apps/service-claude-worker/webhook" {
       capabilities = ["deny"]
     }
@@ -256,6 +262,12 @@ resource "vault_policy" "service_claude_worker_read" {
   name = "service-claude-worker-read"
 
   policy = <<-EOT
+    path "kv/data/apps/service-claude-worker/claude" {
+      capabilities = ["read"]
+    }
+    path "kv/metadata/apps/service-claude-worker/claude" {
+      capabilities = ["read"]
+    }
     path "kv/data/apps/service-claude-worker/credentials" {
       capabilities = ["read"]
     }
