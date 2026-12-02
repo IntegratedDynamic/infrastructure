@@ -24,10 +24,14 @@ cloud side is a Terragrunt core under `live/core/<core>/` (see
 | Backup and restore | The cluster is disposable: state is restored at boot, then backed up on a schedule. | Velero, on S3 (`03-storage`) |
 | Public ingress | Receives and routes incoming public traffic, with TLS. | Gateway (Envoy Gateway, cert-manager) behind a Scaleway load balancer |
 | DNS | Points the public names at the cluster's endpoint. | external-dns, with a scoped Scaleway identity (`05-dns`) |
-| Human access | Authenticates people and gates every human-facing UI. | authentik (`14-sso`) |
+| Infrastructure as code, in-cluster | Applies the Terraform that secures the cluster and configures part of its tools (OpenBao policies, SSO, Grafana). | Crossplane, running OpenTofu Workspaces (`*/managed` roots) |
+| Container registry | Hosts the images the cluster runs; its blobs outlive the cluster on S3. | Harbor (`03-storage` bucket) |
 
 ## Desirable: wanted, not technically required
 
 | Function | Why it is not required | Today |
 |---|---|---|
 | Monitoring | The cluster runs without it; you only lose visibility. | kube-prometheus-stack, Loki, Tempo, Alloy, Grafana (`monitoring-apps`, `12-monitoring`) |
+| Human access (SSO) | Workloads run without it; only human logins to the UIs are lost. | authentik (`14-sso`) |
+| Private network access | Remote access for people and CI debugging; the cluster does not depend on it. | headscale, WireGuard (`04-vpn`) |
+| Event-driven autoscaling | Deployments run at their own replica count without it. | KEDA |
