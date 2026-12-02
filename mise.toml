@@ -161,6 +161,26 @@ tofu -chdir=11-secrets/openbao/managed apply \
   -replace=vault_kv_secret_v2.service_claude_remote_credentials
 """
 
+[tasks.openbao-plan]
+description = "Plan the whole OpenBao managed root (all secrets, structure and policies)"
+run = """
+export AWS_ACCESS_KEY_ID=$(scw config get access-key)
+export AWS_SECRET_ACCESS_KEY=$(scw config get secret-key)
+tofu -chdir=11-secrets/openbao/managed init -input=false
+tofu -chdir=11-secrets/openbao/managed workspace select 11-secrets-openbao-managed-dev
+tofu -chdir=11-secrets/openbao/managed plan -var-file=env/11-secrets-openbao-managed-dev.tfvars
+"""
+
+[tasks.openbao-apply]
+description = "Apply the whole OpenBao managed root: all secrets, structure and policies (asks for confirmation)"
+run = """
+export AWS_ACCESS_KEY_ID=$(scw config get access-key)
+export AWS_SECRET_ACCESS_KEY=$(scw config get secret-key)
+tofu -chdir=11-secrets/openbao/managed init -input=false
+tofu -chdir=11-secrets/openbao/managed workspace select 11-secrets-openbao-managed-dev
+tofu -chdir=11-secrets/openbao/managed apply -var-file=env/11-secrets-openbao-managed-dev.tfvars
+"""
+
 [tasks.scaleway-plan]
 description = "terragrunt plan against the live Scaleway homelab cluster"
 dir = "live/clusters/staging/10-cluster/scaleway"
