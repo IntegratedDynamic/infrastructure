@@ -1,6 +1,6 @@
 # Infrastructure
 
-This infrastructure contains the actual ScalePack infrastructure.
+This infrastructure contains the actual ScalePack infrastructure. What a core must provide, and why: [`docs/core.md`](docs/core.md).
 
 All remote based environment states are stored in the S3 bucket provisioned by `./00-foundation/aws`. Check `version.tf` files from any root module in this repository for an example, stored under eu-west-3 region.
 
