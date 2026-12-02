@@ -208,9 +208,10 @@ How, with the override mechanism `10-cluster/scaleway` already has:
    repoint). Anything touching the cluster, node pool or LB is not a repoint.
 4. `terragrunt apply $PWD/tfplan`, in the background. When the domains are healthy the
    gate Jobs finish in about a minute; a long gate means some Application
-   is genuinely not Healthy — look at it, don't wait it out. There is no final
-   "everything is Healthy" gate on Scaleway: a successful apply proves nothing
-   about the Applications, check them.
+   is genuinely not Healthy — look at it, don't wait it out. The final
+   "everything is Healthy" Job does not hold the apply on Scaleway: a successful
+   apply proves nothing about the Applications. Its outcome is a Slack message
+   (gitops `crossplane/events`, Sensor `cluster-deployed`); check them yourself too.
 5. **Verify from the real resource**, not from aggregate status: the pod's
    `describe`/logs, the live object, the Workspace's own `status`, Loki. Say
    plainly what you could *not* check (e.g. the UI rendering) and let the user

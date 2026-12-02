@@ -130,3 +130,9 @@ variable "wait_all_domains_healthy" {
   type        = bool
   default     = true
 }
+
+variable "wait_all_blocks_apply" {
+  description = "Whether the apply waits for that Job to complete. false: the Job still runs in the cluster and its Events are what the gitops repo's Sensor cluster-deployed posts to Slack, but the apply, and the state lock, do not wait for it."
+  type        = bool
+  default     = true
+}

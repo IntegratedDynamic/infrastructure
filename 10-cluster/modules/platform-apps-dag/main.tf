@@ -704,6 +704,12 @@ resource "terraform_data" "wait_all_anchor" {
   )
 }
 
+# TODO(refactor later): challenge this approach. A Job that polls every domain is
+# what turns "all domains healthy" into one signal, and its Events feed the Slack
+# message of the gitops repo's Sensor cluster-deployed. Alternative without the Job:
+# that Sensor with one dependency per domain Application (no polling, but the list
+# of domains would live in two repos and mean "each was healthy once", not "all
+# healthy now").
 resource "kubernetes_job_v1" "wait_all" {
   count = var.wait_all_domains_healthy ? 1 : 0
 
@@ -762,7 +768,9 @@ resource "kubernetes_job_v1" "wait_all" {
     }
   }
 
-  wait_for_completion = true
+  # false on the Scaleway clusters: the Job reports through its Events instead of
+  # holding the apply (and the state lock) for as long as the slowest domain takes.
+  wait_for_completion = var.wait_all_blocks_apply
 
   timeouts {
     create = "35m"
