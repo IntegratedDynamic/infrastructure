@@ -14,7 +14,7 @@ Out of scope on purpose: the `*/managed` roots applied by Crossplane
 live/
   root.hcl                          # shared by every unit: source, tfvars, backend
   types/<type>.hcl                  # recipe of a cluster type: features and size
-  core/main/<root path>/            # a core: what a cluster needs to exist
+  core/main/<root path>/            # a core: what a cluster needs to exist (docs/core.md)
   core/main/wiring.hcl              # what is specific to this core (the domain)
   clusters/
     core.hcl                        # shared: the link from a cluster to its core
