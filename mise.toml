@@ -136,24 +136,48 @@ run = 'sudo wg-quick down "$(pwd)/generated/${usage_peer?}.conf"'
 # Needs the state bucket's Scaleway keys (scw config) and a reachable
 # vault_address set in local.auto.tfvars (e.g. a port-forward to openbao).
 
+# Objects with ignore_changes in 11-secrets/openbao/managed (authentik_github,
+# workspace_events_slack, service_claude_remote_credentials): their content is
+# external, and ignore_changes keeps the unattended Crossplane run from writing
+# placeholders. A plain plan/apply therefore never sees a change to them, so
+# these tasks force-replace them with the values of local.auto.tfvars, after
+# checking that none of them is still a placeholder.
 [tasks.openbao-plan]
-description = "Plan the whole OpenBao managed root (all secrets, structure and policies)"
+description = "Plan the whole OpenBao managed root, forcing the external secrets from local.auto.tfvars"
 run = """
+set -eu
+f=11-secrets/openbao/managed/local.auto.tfvars
+for k in authentik_github_client_id authentik_github_client_secret slack_event_bot_token service_claude_remote_github_app; do
+  grep -q "^$k" "$f" || { echo "missing $k in $f" >&2; exit 1; }
+done
+grep -q REPLACE_ME "$f" && { echo "REPLACE_ME still in $f" >&2; exit 1; }
 export AWS_ACCESS_KEY_ID=$(scw config get access-key)
 export AWS_SECRET_ACCESS_KEY=$(scw config get secret-key)
 tofu -chdir=11-secrets/openbao/managed init -input=false
 tofu -chdir=11-secrets/openbao/managed workspace select 11-secrets-openbao-managed-dev
-tofu -chdir=11-secrets/openbao/managed plan -var-file=env/11-secrets-openbao-managed-dev.tfvars
+tofu -chdir=11-secrets/openbao/managed plan -var-file=env/11-secrets-openbao-managed-dev.tfvars \
+  -replace=vault_kv_secret_v2.authentik_github \
+  -replace=vault_kv_secret_v2.workspace_events_slack \
+  -replace=vault_kv_secret_v2.service_claude_remote_credentials
 """
 
 [tasks.openbao-apply]
-description = "Apply the whole OpenBao managed root: all secrets, structure and policies (asks for confirmation)"
+description = "Apply the whole OpenBao managed root, forcing the external secrets from local.auto.tfvars (asks for confirmation)"
 run = """
+set -eu
+f=11-secrets/openbao/managed/local.auto.tfvars
+for k in authentik_github_client_id authentik_github_client_secret slack_event_bot_token service_claude_remote_github_app; do
+  grep -q "^$k" "$f" || { echo "missing $k in $f" >&2; exit 1; }
+done
+grep -q REPLACE_ME "$f" && { echo "REPLACE_ME still in $f" >&2; exit 1; }
 export AWS_ACCESS_KEY_ID=$(scw config get access-key)
 export AWS_SECRET_ACCESS_KEY=$(scw config get secret-key)
 tofu -chdir=11-secrets/openbao/managed init -input=false
 tofu -chdir=11-secrets/openbao/managed workspace select 11-secrets-openbao-managed-dev
-tofu -chdir=11-secrets/openbao/managed apply -var-file=env/11-secrets-openbao-managed-dev.tfvars
+tofu -chdir=11-secrets/openbao/managed apply -var-file=env/11-secrets-openbao-managed-dev.tfvars \
+  -replace=vault_kv_secret_v2.authentik_github \
+  -replace=vault_kv_secret_v2.workspace_events_slack \
+  -replace=vault_kv_secret_v2.service_claude_remote_credentials
 """
 
 [tasks.scaleway-plan]
