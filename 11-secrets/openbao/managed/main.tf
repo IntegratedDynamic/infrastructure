@@ -115,6 +115,17 @@ resource "vault_kubernetes_auth_backend_role" "service_claude_remote" {
 # Namespaced access for the service-claude-worker event pipeline: its own
 # SecretStore logs in with the ServiceAccount of its namespace and gets only
 # the worker policy (webhook secret today, setup-token later).
+# Namespaced access for the kagent PoC (#34): its own SecretStore logs in with the
+# ServiceAccount of its namespace and reads only the OpenRouter key.
+resource "vault_kubernetes_auth_backend_role" "kagent" {
+  backend                          = "kubernetes"
+  role_name                        = "kagent"
+  bound_service_account_names      = ["eso-kagent"]
+  bound_service_account_namespaces = ["kagent"]
+  token_policies                   = [vault_policy.kagent_read.name]
+  token_ttl                        = 3600
+}
+
 resource "vault_kubernetes_auth_backend_role" "service_claude_worker" {
   backend                          = "kubernetes"
   role_name                        = "service-claude-worker"
@@ -242,6 +253,12 @@ resource "vault_policy" "eso_read" {
     path "kv/metadata/apps/service-claude-worker/credentials" {
       capabilities = ["deny"]
     }
+    path "kv/data/apps/kagent/openrouter" {
+      capabilities = ["deny"]
+    }
+    path "kv/metadata/apps/kagent/openrouter" {
+      capabilities = ["deny"]
+    }
     path "kv/data/apps/service-claude-worker/claude" {
       capabilities = ["deny"]
     }
@@ -258,6 +275,20 @@ resource "vault_policy" "eso_read" {
 }
 
 # Reads the claude-worker webhook secret, and nothing else.
+# Reads the OpenRouter key of the kagent PoC, and nothing else.
+resource "vault_policy" "kagent_read" {
+  name = "kagent-read"
+
+  policy = <<-EOT
+    path "kv/data/apps/kagent/openrouter" {
+      capabilities = ["read"]
+    }
+    path "kv/metadata/apps/kagent/openrouter" {
+      capabilities = ["read"]
+    }
+  EOT
+}
+
 resource "vault_policy" "service_claude_worker_read" {
   name = "service-claude-worker-read"
 
