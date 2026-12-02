@@ -881,3 +881,13 @@ Vocabulaire de specs/roadmap (EARS, `Done quand:`/`Dépend de:`, phases Spec Kit
 > Fallback : si ce repo est cloné seul (le `@import` ci-dessus ne résout pas),
 > le fichier vit dans le repo d'orchestration `orchestration/CONVENTIONS.md`
 > (source de vérité de la roadmap cross-repo).
+
+
+## Remote sessions and roles
+
+- This repo is merged by a human only. Remote `service-claude-remote` sessions may open PRs
+  here when a task needs it, but they never merge, approve, or push to `main`.
+- Remote sessions run on the cluster, and get their configuration from the
+  `service-claude-remote` repo. They do not have write access to the cluster, and
+  they must not read or print secret values.
+- Secrets go in through this repo (Terraform or Terragrunt), never pasted into a PR or a message.
