@@ -101,6 +101,17 @@ resource "vault_kubernetes_auth_backend_role" "external_secrets" {
   token_ttl                        = 3600
 }
 
+# Namespaced access for the service-claude-remote pod: its own SecretStore logs
+# in with the ServiceAccount of its namespace and gets only the policy above.
+resource "vault_kubernetes_auth_backend_role" "service_claude_remote" {
+  backend                          = "kubernetes"
+  role_name                        = "service-claude-remote"
+  bound_service_account_names      = ["eso-service-claude-remote"]
+  bound_service_account_namespaces = ["service-claude-remote"]
+  token_policies                   = [vault_policy.service_claude_remote_read.name]
+  token_ttl                        = 3600
+}
+
 # --- OIDC auth: human login via authentik (14-sso/managed/oidc.tf, client
 # `openbao`; was Dex). oidc_client_secret is Terraform-generated (see
 # random_password.openbao_client_secret below) — it's an arbitrary shared
@@ -187,6 +198,10 @@ resource "vault_jwt_auth_backend_role" "terraform_cli" {
 
 # --- Policies ---
 
+# The claude-remote GitHub App credentials are readable ONLY by the
+# service-claude-remote role below. The deny wins over the read of kv/apps/*
+# above, so no ExternalSecret through the cluster-wide `openbao` store (any
+# namespace, service-* included) can read them.
 resource "vault_policy" "eso_read" {
   name = "eso-read"
 
@@ -196,6 +211,26 @@ resource "vault_policy" "eso_read" {
     }
     path "kv/metadata/apps/*" {
       capabilities = ["read", "list"]
+    }
+    path "kv/data/apps/service-claude-remote/credentials" {
+      capabilities = ["deny"]
+    }
+    path "kv/metadata/apps/service-claude-remote/credentials" {
+      capabilities = ["deny"]
+    }
+  EOT
+}
+
+# Reads the claude-remote GitHub App credentials, and nothing else.
+resource "vault_policy" "service_claude_remote_read" {
+  name = "service-claude-remote-read"
+
+  policy = <<-EOT
+    path "kv/data/apps/service-claude-remote/credentials" {
+      capabilities = ["read"]
+    }
+    path "kv/metadata/apps/service-claude-remote/credentials" {
+      capabilities = ["read"]
     }
   EOT
 }
