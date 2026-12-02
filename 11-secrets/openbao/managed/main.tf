@@ -112,6 +112,18 @@ resource "vault_kubernetes_auth_backend_role" "service_claude_remote" {
   token_ttl                        = 3600
 }
 
+# Namespaced access for the service-claude-worker event pipeline: its own
+# SecretStore logs in with the ServiceAccount of its namespace and gets only
+# the worker policy (webhook secret today, setup-token later).
+resource "vault_kubernetes_auth_backend_role" "service_claude_worker" {
+  backend                          = "kubernetes"
+  role_name                        = "service-claude-worker"
+  bound_service_account_names      = ["eso-service-claude-worker"]
+  bound_service_account_namespaces = ["service-claude-worker"]
+  token_policies                   = [vault_policy.service_claude_worker_read.name]
+  token_ttl                        = 3600
+}
+
 # --- OIDC auth: human login via authentik (14-sso/managed/oidc.tf, client
 # `openbao`; was Dex). oidc_client_secret is Terraform-generated (see
 # random_password.openbao_client_secret below) — it's an arbitrary shared
@@ -223,6 +235,26 @@ resource "vault_policy" "eso_read" {
     }
     path "kv/metadata/apps/service-claude-remote/grafana" {
       capabilities = ["deny"]
+    }
+    path "kv/data/apps/service-claude-worker/webhook" {
+      capabilities = ["deny"]
+    }
+    path "kv/metadata/apps/service-claude-worker/webhook" {
+      capabilities = ["deny"]
+    }
+  EOT
+}
+
+# Reads the claude-worker webhook secret, and nothing else.
+resource "vault_policy" "service_claude_worker_read" {
+  name = "service-claude-worker-read"
+
+  policy = <<-EOT
+    path "kv/data/apps/service-claude-worker/webhook" {
+      capabilities = ["read"]
+    }
+    path "kv/metadata/apps/service-claude-worker/webhook" {
+      capabilities = ["read"]
     }
   EOT
 }
@@ -573,6 +605,26 @@ resource "vault_kv_secret_v2" "service_claude_remote_credentials" {
   lifecycle {
     ignore_changes = [data_json]
   }
+}
+
+# Shared secret of the GitHub webhook of service-claude-worker (kv/apps/service-claude-worker/webhook),
+# INTERNAL: generated here, never shown. The Argo Events EventSource verifies
+# GitHub's X-Hub-Signature-256 with it. Set the same value in the GitHub webhook
+# config (see the service-claude-worker README). To rotate:
+#   tofu apply -replace=random_password.service_claude_worker_webhook
+# then update the GitHub webhook secret to match.
+resource "random_password" "service_claude_worker_webhook" {
+  length  = 48
+  special = false
+}
+
+resource "vault_kv_secret_v2" "service_claude_worker_webhook" {
+  mount = vault_mount.kv.path
+  name  = "apps/service-claude-worker/webhook"
+
+  data_json = jsonencode({
+    "webhook-secret" = random_password.service_claude_worker_webhook.result
+  })
 }
 
 # Grafana Viewer token of the claude-remote pods (kv/apps/service-claude-remote/grafana),
