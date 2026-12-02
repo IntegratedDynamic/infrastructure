@@ -92,6 +92,20 @@ variable "service_claude_remote_github_app" {
   }
 }
 
+# 12-monitoring/grafana/managed's state, read for the claude-remote pods' Grafana
+# Viewer token (mcp_pods_token). Not secret: a bucket and a key.
+variable "grafana_managed_state_bucket" {
+  description = "S3 bucket of 12-monitoring/grafana/managed's state."
+  type        = string
+  default     = "id-terraform-state-06-monitoring-grafana-managed"
+}
+
+variable "grafana_managed_state_key" {
+  description = "State key of 12-monitoring/grafana/managed's dev workspace."
+  type        = string
+  default     = "12-monitoring/grafana/managed/12-monitoring-grafana-managed-dev/terraform.tfstate"
+}
+
 # Structured so the scope of each secret is explicit in code, not just
 # encoded as an opaque KV path string — a GitHub repo/environment rename is a
 # map-key rename here, not a hunt through hardcoded path segments.

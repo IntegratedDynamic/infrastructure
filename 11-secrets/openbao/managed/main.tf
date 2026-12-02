@@ -218,6 +218,12 @@ resource "vault_policy" "eso_read" {
     path "kv/metadata/apps/service-claude-remote/credentials" {
       capabilities = ["deny"]
     }
+    path "kv/data/apps/service-claude-remote/grafana" {
+      capabilities = ["deny"]
+    }
+    path "kv/metadata/apps/service-claude-remote/grafana" {
+      capabilities = ["deny"]
+    }
   EOT
 }
 
@@ -230,6 +236,12 @@ resource "vault_policy" "service_claude_remote_read" {
       capabilities = ["read"]
     }
     path "kv/metadata/apps/service-claude-remote/credentials" {
+      capabilities = ["read"]
+    }
+    path "kv/data/apps/service-claude-remote/grafana" {
+      capabilities = ["read"]
+    }
+    path "kv/metadata/apps/service-claude-remote/grafana" {
       capabilities = ["read"]
     }
   EOT
@@ -325,6 +337,14 @@ data "terraform_remote_state" "iam_workload_scaleway" {
   config = merge(local.scaleway_state_backend, {
     bucket = var.iam_workload_state_bucket
     key    = var.iam_workload_state_key
+  })
+}
+
+data "terraform_remote_state" "grafana_managed" {
+  backend = "s3"
+  config = merge(local.scaleway_state_backend, {
+    bucket = var.grafana_managed_state_bucket
+    key    = var.grafana_managed_state_key
   })
 }
 
@@ -553,6 +573,20 @@ resource "vault_kv_secret_v2" "service_claude_remote_credentials" {
   lifecycle {
     ignore_changes = [data_json]
   }
+}
+
+# Grafana Viewer token of the claude-remote pods (kv/apps/service-claude-remote/grafana),
+# the Grafana MCP server's API key. The token comes from 12-monitoring/grafana/managed's
+# state, so it follows a rotation on the next apply here. The URL is the in-cluster
+# Grafana Service.
+resource "vault_kv_secret_v2" "service_claude_remote_grafana" {
+  mount = vault_mount.kv.path
+  name  = "apps/service-claude-remote/grafana"
+
+  data_json = jsonencode({
+    "grafana-token" = data.terraform_remote_state.grafana_managed.outputs.mcp_pods_token
+    "grafana-url"   = "http://grafana.monitoring.svc.cluster.local"
+  })
 }
 
 # authentik's secrets are NOT declared here: they are purely internal random

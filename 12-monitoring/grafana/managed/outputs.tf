@@ -13,3 +13,11 @@ output "mcp_service_account_token" {
   value       = grafana_service_account_token.mcp_claude_code.key
   sensitive   = true
 }
+
+# Viewer token for the claude-remote pods (see grafana_service_account.mcp_pods).
+# Read by 11-secrets/openbao/managed, not by a human.
+output "mcp_pods_token" {
+  description = "Grafana Viewer service account token for the claude-remote pods (sensitive)."
+  value       = grafana_service_account_token.mcp_pods.key
+  sensitive   = true
+}
