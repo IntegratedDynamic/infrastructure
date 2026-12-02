@@ -67,6 +67,31 @@ variable "authentik_github_client_secret" {
   default     = "REPLACE_ME"
 }
 
+# GitHub App the claude-remote pods use to clone, push and open PRs on the
+# IntegratedDynamic repos (kv/apps/service-claude-remote/credentials). EXTERNAL
+# credentials: create the App by hand on GitHub (org IntegratedDynamic; repo
+# permissions Contents read/write, Pull requests read/write, Metadata read; no
+# other permission; installed on the repos the pods may use). Put app-id,
+# installation-id and the private key (PEM) in the gitignored local.auto.tfvars
+# of whoever applies this root by hand. Same placeholder convention as
+# authentik_github: the unattended Workspace applies this root with the
+# placeholders and the resource ignores later changes; push real values with
+# `-replace=vault_kv_secret_v2.service_claude_remote_credentials`.
+variable "service_claude_remote_github_app" {
+  description = "GitHub App credentials for the claude-remote pods, written to kv/apps/service-claude-remote/credentials."
+  type = object({
+    app-id          = string
+    installation-id = string
+    private-key     = string
+  })
+  sensitive = true
+  default = {
+    app-id          = "REPLACE_ME"
+    installation-id = "REPLACE_ME"
+    private-key     = "REPLACE_ME"
+  }
+}
+
 # Structured so the scope of each secret is explicit in code, not just
 # encoded as an opaque KV path string — a GitHub repo/environment rename is a
 # map-key rename here, not a hunt through hardcoded path segments.

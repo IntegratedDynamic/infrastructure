@@ -504,6 +504,22 @@ resource "vault_kv_secret_v2" "authentik_github" {
   }
 }
 
+# GitHub App credentials of the claude-remote pods (kv/apps/service-claude-remote/
+# credentials), EXTERNAL: values come from var.service_claude_remote_github_app
+# (see variables.tf). The ESO ExternalSecret of service-claude-remote reads them
+# from the pod's namespace. Push real values with:
+#   tofu apply -replace=vault_kv_secret_v2.service_claude_remote_credentials
+resource "vault_kv_secret_v2" "service_claude_remote_credentials" {
+  mount = vault_mount.kv.path
+  name  = "apps/service-claude-remote/credentials"
+
+  data_json = jsonencode(var.service_claude_remote_github_app)
+
+  lifecycle {
+    ignore_changes = [data_json]
+  }
+}
+
 # authentik's secrets are NOT declared here: they are purely internal random
 # strings, so they are generated in-cluster by ESO (Password generator +
 # PushSecret, gitops repo services/platform/authentik/secret) into
