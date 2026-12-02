@@ -92,6 +92,25 @@ variable "service_claude_remote_github_app" {
   }
 }
 
+# GitHub App credentials of service-claude-worker (kv/apps/service-claude-worker/credentials).
+# Same App as the remote pods (claude-remote-pod-staging), its own OpenBao path so that
+# the worker role reads only its own copy. EXTERNAL: set the real values in the
+# local tfvars, then `tofu apply -replace=vault_kv_secret_v2.service_claude_worker_credentials`.
+variable "service_claude_worker_github_app" {
+  description = "GitHub App credentials for the claude-worker Jobs, written to kv/apps/service-claude-worker/credentials."
+  type = object({
+    app-id          = string
+    installation-id = string
+    private-key     = string
+  })
+  sensitive = true
+  default = {
+    app-id          = "REPLACE_ME"
+    installation-id = "REPLACE_ME"
+    private-key     = "REPLACE_ME"
+  }
+}
+
 # 12-monitoring/grafana/managed's state, read for the claude-remote pods' Grafana
 # Viewer token (mcp_pods_token). Not secret: a bucket and a key.
 variable "grafana_managed_state_bucket" {
