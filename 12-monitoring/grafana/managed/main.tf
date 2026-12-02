@@ -67,6 +67,22 @@ import {
   id       = each.value
 }
 
+# Read-only service account for the claude-remote pods (Grafana MCP server, #30).
+# Viewer role: no write to dashboards, alerts or datasources. Its token reaches
+# OpenBao through 11-secrets/openbao/managed (apps/service-claude-remote/grafana),
+# which reads the mcp_pods_token output. Rotate with
+# `-replace=grafana_service_account_token.mcp_pods` here, then apply 11-secrets.
+resource "grafana_service_account" "mcp_pods" {
+  name = "mcp-pods"
+  role = "Viewer"
+}
+
+resource "grafana_service_account_token" "mcp_pods" {
+  name               = "mcp-pods"
+  service_account_id = grafana_service_account.mcp_pods.id
+  seconds_to_live    = var.mcp_service_account_token_ttl_days * 24 * 3600
+}
+
 resource "grafana_service_account_token" "mcp_claude_code" {
   name               = "mcp-claude-code"
   service_account_id = grafana_service_account.mcp_claude_code.id
