@@ -14,25 +14,72 @@ terragrunt = "1.2.3"
 # are unaffected (they pass -auto-approve explicitly where they want it).
 TG_NO_AUTO_APPROVE = "true"
 
-# Terragrunt-managed roots run from their unit under live/, not from the root's
-# own directory — see live/README.md. The tasks below that touch them cd there.
+# ── Terragrunt ───────────────────────────────────────────────────────────────
+# One task per unit of live/, arguments passed straight to Terragrunt:
+#   mise run core plan
+#   mise run staging apply
+#   PR_NUMBER=123 mise run ephemeral plan
+# The two env lines load the state credentials from the `scw` CLI (the s3 backend
+# only reads those variable names). The core also needs
+# `aws sso login --profile infrastructure`.
+
+[tasks.core]
+description = "Terragrunt on the core platform, e.g. mise run core plan"
+dir = "live/core/main/platform"
+env.AWS_ACCESS_KEY_ID = "{{exec(command='scw config get access-key')}}"
+env.AWS_SECRET_ACCESS_KEY = "{{exec(command='scw config get secret-key')}}"
+run = "terragrunt"
+
+[tasks.staging]
+description = "Terragrunt on the staging cluster (paid), e.g. mise run staging apply"
+dir = "live/clusters/staging"
+env.AWS_ACCESS_KEY_ID = "{{exec(command='scw config get access-key')}}"
+env.AWS_SECRET_ACCESS_KEY = "{{exec(command='scw config get secret-key')}}"
+run = "terragrunt"
+
+[tasks.ephemeral]
+description = "Terragrunt on a per-PR cluster (paid); set PR_NUMBER"
+dir = "live/clusters/ephemeral"
+env.AWS_ACCESS_KEY_ID = "{{exec(command='scw config get access-key')}}"
+env.AWS_SECRET_ACCESS_KEY = "{{exec(command='scw config get secret-key')}}"
+run = "terragrunt"
+
+[tasks.kind]
+description = "Terragrunt on the local kind cluster (needs Docker + kind)"
+dir = "live/clusters/kind"
+env.AWS_ACCESS_KEY_ID = "{{exec(command='scw config get access-key')}}"
+env.AWS_SECRET_ACCESS_KEY = "{{exec(command='scw config get secret-key')}}"
+run = "terragrunt"
+
+# Fast down of a disposable cluster: forget everything that lives inside
+# Kubernetes (one module), so destroy only has to delete the cluster itself.
+[tasks.hard-destroy]
+description = "Fast destroy of a cluster: mise run hard-destroy staging"
+usage = 'arg "<cluster>" { choices "staging" "ephemeral" }'
+env.AWS_ACCESS_KEY_ID = "{{exec(command='scw config get access-key')}}"
+env.AWS_SECRET_ACCESS_KEY = "{{exec(command='scw config get secret-key')}}"
+run = [
+  'terragrunt --working-dir "live/clusters/${usage_cluster?}" state rm module.bootstrap',
+  'terragrunt --working-dir "live/clusters/${usage_cluster?}" destroy',
+]
 
 # ── Checks (.github/workflows/tests.yml) ─────────────────────────────────────
 
 [tasks.test]
-description = "Format check and validate, no cloud credentials"
-run = """
-set -eu
-tofu fmt -check -recursive 10-cluster 14-sso
-for root in 10-cluster/scaleway 14-sso/managed; do
-  # A throwaway data dir: leaves the root's own .terraform (and its backend) alone.
-  data=$(mktemp -d)
-  TF_DATA_DIR="$data" tofu -chdir="$root" init -backend=false -input=false -lockfile=readonly >/dev/null
-  TF_DATA_DIR="$data" tofu -chdir="$root" validate
-done
-"""
+description = "Format check and validate every unit, no cloud credentials"
+# A cache of its own: `init -backend=false` must not touch the units' real one.
+env.TG_DOWNLOAD_DIR = "{{config_root}}/.terragrunt-cache/check"
+env.TG_NON_INTERACTIVE = "true"
+run = [
+  "tofu fmt -check -recursive modules",
+  "terragrunt hcl fmt --check --working-dir live",
+  "terragrunt run --all --working-dir live --feature=cluster=true -- init -backend=false -input=false -lockfile=readonly",
+  "terragrunt run --all --working-dir live --feature=cluster=true --no-auto-init -- validate",
+  "tofu -chdir=modules/14-sso/managed init -backend=false -input=false -lockfile=readonly",
+  "tofu -chdir=modules/14-sso/managed validate",
+]
 
-# ── VPN (WireGuard, 04-vpn/wireguard-site-to-site) ───────────────────────────
+# ── VPN (WireGuard, modules/04-vpn/wireguard-site-to-site) ───────────────────────────
 # `wg-quick`'s own "bare name" lookup only resolves configs already living in
 # its own directory (/opt/homebrew/etc/wireguard on macOS) — not the ones
 # written under generated/. These just point it at the right file so the
@@ -42,26 +89,25 @@ done
 # macOS) — not mise-managed, no mise plugin for it.
 
 [tasks.vpn-generate]
-usage = 'arg "<peer>" help="Peer name from 04-vpn/wireguard-site-to-site/variables.tf var.peers" default="nicolas"'
+usage = 'arg "<peer>" help="Peer name from modules/04-vpn/wireguard-site-to-site/variables.tf var.peers" default="nicolas"'
 description = "Write your own WireGuard config to disk (never anyone else's)"
-# Runs the Terragrunt unit, writes the config next to the root (generated/ is what
-# vpn-up/vpn-down read; it is gitignored, and never copied into Terragrunt's cache).
-dir = "live/core/main/04-vpn/wireguard-site-to-site"
+# Reads the core's outputs: run `mise run core apply` first for a new peer.
+env.AWS_ACCESS_KEY_ID = "{{exec(command='scw config get access-key')}}"
+env.AWS_SECRET_ACCESS_KEY = "{{exec(command='scw config get secret-key')}}"
 run = """
-root=../../../../04-vpn/wireguard-site-to-site
-export AWS_ACCESS_KEY_ID=$(scw config get access-key)
-export AWS_SECRET_ACCESS_KEY=$(scw config get secret-key)
-terragrunt apply
-mkdir -p "$root/generated"
-terragrunt output -json peer_confs | jq -r --arg peer "${usage_peer?}" '.[$peer]' > "$root/generated/${usage_peer?}.conf"
-chmod 600 "$root/generated/${usage_peer?}.conf"
-echo "wrote 04-vpn/wireguard-site-to-site/generated/${usage_peer?}.conf"
+set -eu
+dir=modules/04-vpn/wireguard-site-to-site/generated
+mkdir -p "$dir"
+terragrunt --working-dir live/core/main/platform output -json vpn_site_to_site \\
+  | jq -er --arg peer "${usage_peer?}" '.peer_confs[$peer]' > "$dir/${usage_peer?}.conf"
+chmod 600 "$dir/${usage_peer?}.conf"
+echo "wrote $dir/${usage_peer?}.conf"
 """
 
 [tasks.vpn-up]
-usage = 'arg "<peer>" help="Peer name from 04-vpn/wireguard-site-to-site/variables.tf var.peers" default="nicolas"'
+usage = 'arg "<peer>" help="Peer name from modules/04-vpn/wireguard-site-to-site/variables.tf var.peers" default="nicolas"'
 description = "Bring up your WireGuard tunnel to OpenBao"
-dir = "04-vpn/wireguard-site-to-site"
+dir = "modules/04-vpn/wireguard-site-to-site"
 run = """
 conf="generated/${usage_peer?}.conf"
 if [ ! -f "$conf" ]; then
@@ -72,36 +118,37 @@ sudo wg-quick up "$(pwd)/$conf"
 """
 
 [tasks.vpn-down]
-usage = 'arg "<peer>" help="Peer name from 04-vpn/wireguard-site-to-site/variables.tf var.peers" default="nicolas"'
+usage = 'arg "<peer>" help="Peer name from modules/04-vpn/wireguard-site-to-site/variables.tf var.peers" default="nicolas"'
 description = "Tear down your WireGuard tunnel"
-dir = "04-vpn/wireguard-site-to-site"
+dir = "modules/04-vpn/wireguard-site-to-site"
 run = 'sudo wg-quick down "$(pwd)/generated/${usage_peer?}.conf"'
 
-# ── VPN exit node (WireGuard, 04-vpn/wireguard-exit) ─────────────────────────
+# ── VPN exit node (WireGuard, modules/04-vpn/wireguard-exit) ─────────────────────────
 # Same generate/up/down shape as the site-to-site tunnel above, pointed at
 # the separate exit-node root — different keys, different overlay subnet,
 # routes ALL of the peer's traffic (not just OpenBao) through the cluster's
-# public IP. See 04-vpn/wireguard-exit/README.md.
+# public IP. See modules/04-vpn/wireguard-exit/README.md.
 
 [tasks.vpn-exit-generate]
-usage = 'arg "<peer>" help="Peer name from 04-vpn/wireguard-exit/variables.tf var.peers" default="nicolas"'
+usage = 'arg "<peer>" help="Peer name from modules/04-vpn/wireguard-exit/variables.tf var.peers" default="nicolas"'
 description = "Write your own WireGuard exit-node config to disk (never anyone else's)"
-dir = "live/core/main/04-vpn/wireguard-exit"
+# Reads the core's outputs: run `mise run core apply` first for a new peer.
+env.AWS_ACCESS_KEY_ID = "{{exec(command='scw config get access-key')}}"
+env.AWS_SECRET_ACCESS_KEY = "{{exec(command='scw config get secret-key')}}"
 run = """
-root=../../../../04-vpn/wireguard-exit
-export AWS_ACCESS_KEY_ID=$(scw config get access-key)
-export AWS_SECRET_ACCESS_KEY=$(scw config get secret-key)
-terragrunt apply
-mkdir -p "$root/generated"
-terragrunt output -json peer_confs | jq -r --arg peer "${usage_peer?}" '.[$peer]' > "$root/generated/${usage_peer?}.conf"
-chmod 600 "$root/generated/${usage_peer?}.conf"
-echo "wrote 04-vpn/wireguard-exit/generated/${usage_peer?}.conf"
+set -eu
+dir=modules/04-vpn/wireguard-exit/generated
+mkdir -p "$dir"
+terragrunt --working-dir live/core/main/platform output -json vpn_exit \\
+  | jq -er --arg peer "${usage_peer?}" '.peer_confs[$peer]' > "$dir/${usage_peer?}.conf"
+chmod 600 "$dir/${usage_peer?}.conf"
+echo "wrote $dir/${usage_peer?}.conf"
 """
 
 [tasks.vpn-exit-up]
-usage = 'arg "<peer>" help="Peer name from 04-vpn/wireguard-exit/variables.tf var.peers" default="nicolas"'
+usage = 'arg "<peer>" help="Peer name from modules/04-vpn/wireguard-exit/variables.tf var.peers" default="nicolas"'
 description = "Bring up your WireGuard exit-node tunnel (routes all your traffic through the cluster)"
-dir = "04-vpn/wireguard-exit"
+dir = "modules/04-vpn/wireguard-exit"
 run = """
 conf="generated/${usage_peer?}.conf"
 if [ ! -f "$conf" ]; then
@@ -112,68 +159,10 @@ sudo wg-quick up "$(pwd)/$conf"
 """
 
 [tasks.vpn-exit-down]
-usage = 'arg "<peer>" help="Peer name from 04-vpn/wireguard-exit/variables.tf var.peers" default="nicolas"'
+usage = 'arg "<peer>" help="Peer name from modules/04-vpn/wireguard-exit/variables.tf var.peers" default="nicolas"'
 description = "Tear down your WireGuard exit-node tunnel"
-dir = "04-vpn/wireguard-exit"
+dir = "modules/04-vpn/wireguard-exit"
 run = 'sudo wg-quick down "$(pwd)/generated/${usage_peer?}.conf"'
-
-
-# ── Scaleway (10-cluster/scaleway) ───────────────────────────────────────────
-# Local-admin fallback for iterating on this root directly -- CI down (e.g.
-# a GitHub Actions outage), or just faster than a push+dispatch round-trip.
-# Mirrors .github/actions/terragrunt/action.yml's own apply/destroy/
-# hard-destroy commands exactly. They run the Terragrunt unit
-# live/clusters/staging/10-cluster/scaleway (state key and env/*.tfvars derived from that
-# path by live/root.hcl; no `workspace select` any more). Exports
-# AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY from `scw config get` itself, every
-# task -- see this file's own header comment / CLAUDE.md's Setup section for why
-# the s3 backend needs those two literal env var names specifically; `scw config
-# info` showing valid credentials does not mean the backend has them.
-
-[tasks.scaleway-plan]
-description = "terragrunt plan against the live Scaleway homelab cluster"
-dir = "live/clusters/staging/10-cluster/scaleway"
-run = """
-export AWS_ACCESS_KEY_ID=$(scw config get access-key)
-export AWS_SECRET_ACCESS_KEY=$(scw config get secret-key)
-terragrunt plan
-"""
-
-[tasks.scaleway-apply]
-description = "terragrunt apply against the live Scaleway homelab cluster"
-dir = "live/clusters/staging/10-cluster/scaleway"
-run = """
-export AWS_ACCESS_KEY_ID=$(scw config get access-key)
-export AWS_SECRET_ACCESS_KEY=$(scw config get secret-key)
-terragrunt apply -auto-approve
-"""
-
-[tasks.scaleway-destroy]
-description = "Graceful terragrunt destroy of the Scaleway homelab cluster"
-dir = "live/clusters/staging/10-cluster/scaleway"
-run = """
-export AWS_ACCESS_KEY_ID=$(scw config get access-key)
-export AWS_SECRET_ACCESS_KEY=$(scw config get secret-key)
-terragrunt destroy -auto-approve
-"""
-
-[tasks.scaleway-hard-destroy]
-description = "Fast destroy: strip helm_release/kubernetes_* from state first, so destroy only has to delete the cluster itself"
-dir = "live/clusters/staging/10-cluster/scaleway"
-run = """
-export AWS_ACCESS_KEY_ID=$(scw config get access-key)
-export AWS_SECRET_ACCESS_KEY=$(scw config get secret-key)
-addrs=$(terragrunt state list | awk -F. '{ n = NF; type = $(n-1); name = $n; if (type == "helm_release" || type ~ /^kubernetes_/ || (type == "null_resource" && name == "velero_namespace_predelete_cleanup")) print }')
-if [ -z "$addrs" ]; then
-  echo "Nothing to strip -- already gone or never created."
-else
-  echo "$addrs"
-  # NUL-delimited: plain xargs mangles for_each-keyed addresses (their embedded
-  # quotes), see the same fix in .github/actions/terragrunt/action.yml.
-  echo "$addrs" | tr '\\n' '\\0' | xargs -0 terragrunt state rm
-fi
-terragrunt destroy -auto-approve
-"""
 
 
 # ── Backups (on-demand, out-of-band from each schedule's own cron) ──────────
@@ -203,27 +192,4 @@ job="openbao-snapshot-manual-$(date +%s)"
 kubectl create job --from=cronjob/openbao-snapshot "$job" -n openbao
 kubectl wait --for=condition=complete "job/$job" -n openbao --timeout=60s
 kubectl logs -n openbao "job/$job" --tail=5
-"""
-
-
-# ── Provider locks ───────────────────────────────────────────────────────────
-
-[tasks.lock]
-description = "Re-generate all .terraform.lock.hcl files for darwin_arm64 + linux_amd64"
-run = """
-tofu -chdir=00-foundation/aws                providers lock -platform=darwin_arm64 -platform=linux_amd64
-tofu -chdir=00-foundation/scaleway             providers lock -platform=darwin_arm64 -platform=linux_amd64
-tofu -chdir=01-iam/bootstrap/aws               providers lock -platform=darwin_arm64 -platform=linux_amd64
-tofu -chdir=01-iam/bootstrap/scaleway          providers lock -platform=darwin_arm64 -platform=linux_amd64
-tofu -chdir=01-iam/workload/scaleway           providers lock -platform=darwin_arm64 -platform=linux_amd64
-tofu -chdir=02-encryption/aws                  providers lock -platform=darwin_arm64 -platform=linux_amd64
-tofu -chdir=03-storage/scaleway                providers lock -platform=darwin_arm64 -platform=linux_amd64
-tofu -chdir=04-vpn/wireguard-site-to-site      providers lock -platform=darwin_arm64 -platform=linux_amd64
-tofu -chdir=04-vpn/wireguard-exit              providers lock -platform=darwin_arm64 -platform=linux_amd64
-tofu -chdir=05-dns/scaleway                    providers lock -platform=darwin_arm64 -platform=linux_amd64
-tofu -chdir=10-cluster/scaleway                providers lock -platform=darwin_arm64 -platform=linux_amd64
-tofu -chdir=11-secrets/openbao/bootstrap        providers lock -platform=darwin_arm64 -platform=linux_amd64
-tofu -chdir=11-secrets/openbao/managed          providers lock -platform=darwin_arm64 -platform=linux_amd64
-tofu -chdir=12-monitoring/grafana/managed       providers lock -platform=darwin_arm64 -platform=linux_amd64
-tofu -chdir=14-sso/managed                      providers lock -platform=darwin_arm64 -platform=linux_amd64
 """

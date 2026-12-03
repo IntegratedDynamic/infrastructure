@@ -1,5 +1,5 @@
 # What is specific to this core, for the clusters that use it. Read by
-# live/clusters/core.hcl. Only what differs between cores AND is the same for
+# live/clusters/cluster.hcl. Only what differs between cores AND is the same for
 # every cluster of a core belongs here; what depends on the kind of cluster is in
 # live/types/.
 
