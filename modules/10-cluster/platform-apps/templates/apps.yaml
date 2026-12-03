@@ -19,6 +19,11 @@ metadata:
   namespace: argocd
   annotations:
     argocd.argoproj.io/sync-wave: {{ .wave | quote }}
+    {{- if .serverSideDiff }}
+    # For manifests with fields newer than ArgoCD's built-in schema (a projected
+    # podCertificate volume): let the API server compute the diff.
+    argocd.argoproj.io/compare-options: ServerSideDiff=true
+    {{- end }}
   # Cascade-deletes this app's own managed resources (its actual Deployment/
   # Service/etc.) before removing the Application object itself, instead of
   # the default "just forget about it, leave whatever it deployed running"

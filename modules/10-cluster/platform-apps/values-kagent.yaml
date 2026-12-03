@@ -4,6 +4,9 @@
 # domain is gated on secrets-apps. The agents (poc/kagent in
 # service-claude-worker) are a separate app.
 #
+# serverSideDiff: their pods mount podCertificate volumes, unknown to ArgoCD's
+# schema ("field not declared in schema").
+#
 #  - wave 0 substrate-prereqs: CA pools and API config (a Job running upstream's
 #    ate-setup), PostgreSQL, snapshot store credentials.
 #  - wave 1: CRDs and the Pod Certificate signers.
@@ -12,7 +15,7 @@
 apps:
   - {name: substrate-prereqs, namespace: ate-system, chartPath: services/platform/substrate/prereqs, valueFile: values.yaml, wave: "0"}
   - {name: substrate-crds, namespace: ate-system, chartPath: services/platform/substrate/crds, valueFile: values.yaml, wave: "1"}
-  - {name: substrate-podcert, namespace: podcertificate-controller-system, chartPath: services/platform/substrate/podcert, valueFile: values.yaml, wave: "1"}
-  - {name: substrate-atelet, namespace: ate-system, chartPath: services/platform/substrate/atelet, valueFile: values.yaml, wave: "2"}
-  - {name: substrate, namespace: ate-system, chartPath: services/platform/substrate/chart, valueFile: values.yaml, wave: "3"}
-  - {name: kagent-platform, namespace: kagent, chartPath: services/platform/kagent/chart, valueFile: values-scaleway.yaml, wave: "4"}
+  - {name: substrate-podcert, namespace: podcertificate-controller-system, chartPath: services/platform/substrate/podcert, valueFile: values.yaml, wave: "1", serverSideDiff: true}
+  - {name: substrate-atelet, namespace: ate-system, chartPath: services/platform/substrate/atelet, valueFile: values.yaml, wave: "2", serverSideDiff: true}
+  - {name: substrate, namespace: ate-system, chartPath: services/platform/substrate/chart, valueFile: values.yaml, wave: "3", serverSideDiff: true}
+  - {name: kagent-platform, namespace: kagent, chartPath: services/platform/kagent/chart, valueFile: values-scaleway.yaml, wave: "4", serverSideDiff: true}
