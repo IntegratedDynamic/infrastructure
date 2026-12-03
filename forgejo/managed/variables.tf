@@ -31,7 +31,7 @@ variable "mirror_org" {
 variable "mirror_interval" {
   type        = string
   description = "How often Forgejo pulls each mirror from GitHub."
-  default     = "1h"
+  default     = "1h0m0s"
 }
 
 variable "repos" {
