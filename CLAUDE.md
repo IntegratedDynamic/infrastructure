@@ -38,7 +38,8 @@ which state. **Read `live/README.md`** (layout, commands, state keys). In short:
 - Clusters are excluded from `run --all` unless `--feature=cluster=true`.
 - Never run bare `tofu` in a module that Terragrunt drives (empty local state).
 - The `*/managed` roots are applied by Crossplane with `tofu`: own backend, own
-  `env/<workspace>.tfvars`. `openbao/managed` reads the core's state, so **a new
+  `env/<workspace>.tfvars`. (`forgejo` keeps its state in the cluster itself: what it
+  describes dies with the cluster.) `openbao/managed` reads the core's state, so **a new
   core output it needs must be applied to the core first**.
 
 ## Live debugging via Tailscale SSH
