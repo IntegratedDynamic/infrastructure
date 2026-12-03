@@ -52,6 +52,9 @@ errors {
         "\"https://[^\"]+\": +EOF",
         "\"https://[^\"]+\".*connection reset by peer",
         "\"https://[^\"]+\".*TLS handshake timeout",
+        # A destroy of the nodes' security group right after the node pool: its
+        # servers are still being deleted (2026-12-03).
+        "security group .* is linked to one or multiple servers",
       ],
     )
     max_attempts       = 3
