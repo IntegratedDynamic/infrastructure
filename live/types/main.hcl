@@ -7,6 +7,10 @@
 inputs = {
   node_count = 2
 
+  # 1.37: first release where Pod Certificates and ClusterTrustBundles are
+  # stable, which Agent Substrate (kagent 1.x) requires.
+  k8s_version = "1.37"
+
   # "staging" here (var.letsencrypt_staging / letsencrypt-staging ClusterIssuer)
   # is Let's Encrypt's own ACME environment (vs. letsencrypt-prod's tight rate
   # limits) -- an UNRELATED axis from this homelab also being named

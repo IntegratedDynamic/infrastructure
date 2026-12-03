@@ -1,5 +1,5 @@
 [tools]
-kubectl = "1.35"
+kubectl = "1.37"
 opentofu = "1.12"
 actionlint = "1.7"
 helm = "4.1.3"
