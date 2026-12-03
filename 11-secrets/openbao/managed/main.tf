@@ -560,6 +560,12 @@ resource "random_password" "harbor_client_secret" {
   special = false
 }
 
+# Forgejo's OIDC client (confidential, same pattern as Harbor).
+resource "random_password" "forgejo_client_secret" {
+  length  = 32
+  special = false
+}
+
 # Dex's kv/apps/dex/credentials object is no longer managed here (Dex was
 # removed, infra issue #135), but Terraform must NOT delete it: the `terraform`
 # policy (11-secrets/openbao/bootstrap) deliberately has no `delete` on
@@ -593,6 +599,7 @@ resource "vault_kv_secret_v2" "authentik_oidc_clients" {
     "openbao-client-secret"   = random_password.openbao_client_secret.result
     "crossview-client-secret" = random_password.crossview_client_secret.result
     "harbor-client-secret"    = random_password.harbor_client_secret.result
+    "forgejo-client-secret"   = random_password.forgejo_client_secret.result
   })
 }
 

@@ -122,6 +122,18 @@ oidc_clients = {
     groups        = ["platform-admins"]
     hide_tile     = true
   }
+  # Forgejo, the platform's git forge. CONFIDENTIAL client (Forgejo's OpenID
+  # connector sends the secret); the secret is random_password.forgejo_client_secret
+  # (11-secrets/openbao/managed), delivered to Forgejo by its own ExternalSecret.
+  # Platform users may log in; Forgejo decides the rest (its own accounts).
+  forgejo = {
+    name          = "Forgejo"
+    client_id     = "forgejo"
+    redirect_uris = ["https://git.staging.scalepack.fr/user/oauth2/authentik/callback"]
+    groups        = ["platform-users", "platform-admins"]
+    launch_url    = "https://git.staging.scalepack.fr"
+    section       = "Platform"
+  }
   # Harbor, the platform's container registry. CONFIDENTIAL client (Harbor
   # cannot do PKCE); the secret is random_password.harbor_client_secret
   # (11-secrets/openbao/managed), read by the authentik-managed Workspace and by
