@@ -29,6 +29,16 @@ applications = {
     section     = "Products"
   }
 
+  # Forgejo's web UI (git.<domain>). Forward-auth only: the OIDC login is the
+  # separate `forgejo` client below. Git over HTTP and the API are exempt in the
+  # gitops chart (charts/sso-guard, templates/httproute-machine.yaml).
+  git = {
+    name        = "Forgejo"
+    host_prefix = "git"
+    groups      = ["platform-users", "platform-admins"]
+    section     = "Platform"
+  }
+
   # Firefly III (personal finances, the homelab-apps repo). platform-admins ONLY,
   # on purpose: Firefly signs the user in from the e-mail authentik sends
   # (remote_user_guard, no validation of its own) and creates an account for any
