@@ -147,6 +147,13 @@ inputs = {
       needs_secrets = true
     }
 
+    # mattermost (services/platform/mattermost in gitops): team chat + its PostgreSQL. Uses ESO
+    # (Password generator, datasource secret), so it waits for secrets-apps.
+    mattermost-apps = {
+      value_files   = ["values-mattermost.yaml"]
+      needs_secrets = true
+    }
+
     kagent-apps = {
       value_files   = ["values-kagent.yaml"]
       needs_secrets = true

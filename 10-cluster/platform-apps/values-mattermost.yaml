@@ -1,0 +1,4 @@
+# mattermost -- team chat (services/platform/mattermost in the gitops repo): Mattermost Team
+# Edition 6.6.113 chart plus its PostgreSQL. Gated on secrets-apps (Password generator).
+apps:
+  - {name: mattermost-platform, namespace: mattermost, chartPath: services/platform/mattermost/chart, valueFile: values-scaleway.yaml, wave: "0"}
