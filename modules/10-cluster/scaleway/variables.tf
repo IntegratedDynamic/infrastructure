@@ -20,7 +20,7 @@
 
 variable "k8s_version" {
   type    = string
-  default = "1.35"
+  default = "1.37"
 }
 
 variable "node_count" {

@@ -21,7 +21,7 @@ locals {
 
 resource "scaleway_k8s_cluster" "this" {
   name    = local.cluster_resource_name
-  version = "1.35"
+  version = var.k8s_version
 
   auto_upgrade {
     enable                        = true
