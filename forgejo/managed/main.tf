@@ -38,8 +38,8 @@ resource "forgejo_team" "owners" {
     "repo.projects"  = "admin"
     "repo.packages"  = "admin"
     "repo.actions"   = "admin"
-    "ext_wiki"       = "admin"
-    "ext_issues"     = "admin"
+    "repo.ext_wiki"   = "admin"
+    "repo.ext_issues" = "admin"
   }
 }
 
