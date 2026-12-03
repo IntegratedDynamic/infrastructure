@@ -40,3 +40,9 @@ variable "repos" {
   }))
   description = "GitHub repositories to mirror, by name. private mirrors the GitHub visibility: a private GitHub repo stays private in Forgejo."
 }
+
+variable "owner_user" {
+  type        = string
+  description = "Forgejo account (its login comes from authentik, OIDC) made owner of the mirror organization."
+  default     = "nbrieussel"
+}
