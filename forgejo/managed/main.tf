@@ -43,7 +43,3 @@ resource "forgejo_team" "owners" {
   }
 }
 
-resource "forgejo_team_member" "owner" {
-  team_id = forgejo_team.owners.id
-  user    = var.owner_user
-}
