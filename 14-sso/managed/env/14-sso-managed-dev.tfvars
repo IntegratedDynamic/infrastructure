@@ -41,6 +41,26 @@ applications = {
     section     = "Platform"
   }
 
+  # Harbor's web UI (harbor.<domain>): forward-auth only, the OIDC login is the
+  # `harbor` client. Docker's registry API and Harbor's API are exempt in the gitops
+  # chart (harbor/gateway, templates/httproute-machine.yaml).
+  # Names are unique across providers in authentik: "Harbor" is the OIDC client.
+  harbor-web = {
+    name        = "Harbor (web)"
+    host_prefix = "harbor"
+    groups      = ["platform-users", "platform-admins"]
+    section     = "Platform"
+  }
+  # Mattermost's web UI (chat.<domain>). Mattermost has no OIDC in Team Edition, so
+  # this forward-auth is the only SSO in front of it. The API, websockets and
+  # webhooks are exempt (mattermost chart, httproute-machine.yaml).
+  chat = {
+    name        = "Mattermost (web)"
+    host_prefix = "chat"
+    groups      = ["platform-users", "platform-admins"]
+    section     = "Platform"
+  }
+
   # Firefly III (personal finances, the homelab-apps repo). platform-admins ONLY,
   # on purpose: Firefly signs the user in from the e-mail authentik sends
   # (remote_user_guard, no validation of its own) and creates an account for any
