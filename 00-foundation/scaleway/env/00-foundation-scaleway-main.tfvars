@@ -59,6 +59,10 @@ state_buckets = {
   sso_managed = {
     bucket_name = "id-terraform-state-14-sso-managed"
   }
+  # State of the forgejo/managed root (GitHub pull mirrors, svalabs provider).
+  forgejo_managed = {
+    bucket_name = "id-terraform-state-forgejo-managed"
+  }
   foundation_aws = {
     bucket_name = "id-terraform-state-00-foundation-aws"
   }
