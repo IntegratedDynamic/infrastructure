@@ -311,6 +311,14 @@ resource "vault_policy" "service_claude_worker_read" {
     path "kv/metadata/apps/service-claude-worker/webhook" {
       capabilities = ["read"]
     }
+    # OpenRouter key shared with the kagent PoC, for the opencode PoC
+    # (service-claude-worker#46, poc/opencode).
+    path "kv/data/apps/kagent/openrouter" {
+      capabilities = ["read"]
+    }
+    path "kv/metadata/apps/kagent/openrouter" {
+      capabilities = ["read"]
+    }
   EOT
 }
 
