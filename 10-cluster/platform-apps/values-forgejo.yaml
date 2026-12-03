@@ -1,0 +1,5 @@
+# forgejo -- self-hosted Git forge (services/platform/forgejo in the gitops repo): official chart
+# 17.3.3 plus its PostgreSQL. Needs ESO (Password generator, admin secret), so it is gated on
+# secrets-apps. Exposed on the shared gateway (git.staging.scalepack.fr).
+apps:
+  - {name: forgejo-platform, namespace: forgejo, chartPath: services/platform/forgejo/chart, valueFile: values-scaleway.yaml, wave: "0"}

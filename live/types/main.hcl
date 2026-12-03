@@ -140,6 +140,13 @@ inputs = {
     # and its first sync would fail if it raced ahead of this domain.
     # kagent (services/platform/kagent in gitops): agent platform + its PostgreSQL. Uses ESO
     # (Password generator, connection-string secret), so it waits for secrets-apps.
+    # forgejo (services/platform/forgejo in gitops): self-hosted Git forge + its PostgreSQL. Uses ESO
+    # (Password generator, admin secret), so it waits for secrets-apps.
+    forgejo-apps = {
+      value_files   = ["values-forgejo.yaml"]
+      needs_secrets = true
+    }
+
     kagent-apps = {
       value_files   = ["values-kagent.yaml"]
       needs_secrets = true
