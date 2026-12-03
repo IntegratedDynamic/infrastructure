@@ -9,71 +9,37 @@ mise install          # Install all tools (kubectl, opentofu, terragrunt, helm, 
 .githooks/install.sh  # Configure git to use local hooks directory
 ```
 
-**Before running `tofu init`/`plan`/`apply` locally against any
-Scaleway-hosted state** (every root — see
-`00-foundation/scaleway/README.md`'s "Cross-root reads need no manual
-credential setup" section for the full explanation):
+**State credentials**: the s3 backend only reads the literal
+`AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` names. The `mise run core|staging|ephemeral|kind`
+tasks load them from `scw`; for a `terragrunt` run by hand:
 
 ```bash
 export AWS_ACCESS_KEY_ID=$(scw config get access-key)
 export AWS_SECRET_ACCESS_KEY=$(scw config get secret-key)
 ```
 
-OpenTofu's native `backend "s3" {}` block can only read the literal
-`AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` env var names for any
-S3-compatible endpoint, Scaleway included — it never reads `scw` CLI config,
-so `scw config info` showing valid credentials does not mean the backend has
-them. Skipping this fails with an opaque `403 Forbidden` on `ListObjectsV2`
-that looks identical whether credentials are missing, wrong, or real
-(non-Scaleway) AWS credentials are ambient instead.
+Skipping this fails with an opaque `403 Forbidden` on `ListObjectsV2`.
 
 ## Terragrunt (`live/`)
 
-Every root except the Crossplane-applied `*/managed` ones runs through Terragrunt
-(see `live/README.md` for the mechanics): `live/core/<core>/<root path>/` for the
-platform a cluster needs, `live/clusters/<cluster>/<root path>/` for the clusters.
-Each cluster says which core it uses in **one place**, `cluster.hcl`
-(`core = "main"`); `live/clusters/core.hcl` derives from it the run order and the
-core states the cluster reads. `live/root.hcl` generates the s3 backend (no per-root
-`backend "s3"` block), picks `env/<root path flattened>-<instance>.tfvars` if the
-root has it, and sets
-the state key to `<root path>/<instance>/terraform.tfstate`. **Run a root with
-`terragrunt` from its `live/` unit, never bare `tofu`**: bare `tofu` would silently
-use an empty local state.
+All code is in `modules/`; `live/` says what is deployed, with which values and
+which state. **Read `live/README.md`** (layout, commands, state keys). In short:
 
-The Scaleway clusters have no tfvars: what they run is a **recipe**,
-`live/types/main.hcl` (the `domains` map, the node count, the certificate authority), what differs between
-cores is `live/core/<core>/wiring.hcl` (the domain), and the unit gives
-the cluster its name. These are Terragrunt `inputs`, so a `local.auto.tfvars` or a
-`-var` still overrides them.
-
-```bash
-cd live/core/main/03-storage/scaleway && terragrunt plan      # one unit
-cd live/core/main && terragrunt run --all plan                # every root of the core, in dependency order
-```
-
-- Instances: `main` (the core), `staging` (the homelab cluster), `ephemeral`
-  (per-PR cluster, instance `pr-<PR_NUMBER>`), `kind` (local state).
-- The paid or Docker-bound units (everything under `clusters/`) are **excluded from
-  `run --all`** unless `--feature=cluster=true`; run them from their own directory.
-- `run --all apply` auto-approves by default; `mise.toml` sets
-  `TG_NO_AUTO_APPROVE=true` so it asks per unit. Plan first.
-- A saved plan works: `terragrunt plan -out=$PWD/tfplan` then `terragrunt apply $PWD/tfplan`
-  (use an absolute path: Terragrunt runs OpenTofu in its cache directory).
-- Some roots build resource names from `var.workspace_name`
-  (`<root path flattened>-<instance>`): `01-iam/workload/scaleway`, `05-dns/scaleway`,
-  `02-encryption/aws`, `03-storage/scaleway`. Renaming an instance renames live
-  IAM resources: `plan` must show in-place changes only.
-- One credential rule: `AWS_ACCESS_KEY_ID`/`_SECRET_ACCESS_KEY` are the Scaleway
-  state key. Roots with a real `provider "aws"` use the CLI profile in their
-  tfvars' `aws_profile` (`aws sso login --profile infrastructure`).
-- `10-cluster/*` receive the core they run on as `var.core_*`, from Terragrunt `dependency` blocks in `live/clusters/core.hcl`:
-  no bucket or key is written for them. The `*/managed` roots, run by Crossplane
-  with `tofu`, still read states with `terraform_remote_state`.
-- Terragrunt copies the whole repo into each unit's `.terragrunt-cache`;
-  `exclude_from_copy` keeps secrets out, and a root's own `*.auto.tfvars` are
-  passed from the real tree. Tooling here means Terragrunt and mise options, not
-  wrapper scripts.
+- **One state for the core** (`live/core/main/platform` -> `modules/core`, which
+  composes the domain modules), **one per cluster** (`live/clusters/<name>`), plus
+  `live/core/main/openbao-bootstrap` apart (needs a live cluster and a root token).
+- Buckets `id-terraform-state-core` and `id-terraform-state-clusters`; the key is
+  the unit's path. Moving a unit changes its key.
+- `mise run core plan`, `mise run staging apply`, `PR_NUMBER=123 mise run ephemeral plan`,
+  `mise run hard-destroy staging`. The core needs `aws sso login --profile infrastructure`.
+- Values are Terragrunt `inputs` (`live/`), not tfvars. A gitignored
+  `*.auto.tfvars` in the unit's folder overrides them.
+- Native Terragrunt only: no wrapper scripts. When a tool has an option, use it.
+- Clusters are excluded from `run --all` unless `--feature=cluster=true`.
+- Never run bare `tofu` in a module that Terragrunt drives (empty local state).
+- The `*/managed` roots are applied by Crossplane with `tofu`: own backend, own
+  `env/<workspace>.tfvars`. `openbao/managed` reads the core's state, so **a new
+  core output it needs must be applied to the core first**.
 
 ## Live debugging via Tailscale SSH
 
@@ -181,9 +147,9 @@ How, with the override mechanism `10-cluster/scaleway` already has:
    resource confirms it.
 2. **Point ArgoCD at the branch.**
    - `gitops` change: set `gitops_revision = "<branch>"` in
-     `10-cluster/scaleway/local.auto.tfvars` (gitignored — keep the old values
+     `live/clusters/staging/local.auto.tfvars` (gitignored — keep the old values
      as commented lines; in a `git worktree` it does not exist, copy it over).
-     Terragrunt copies it into its cache with the rest of that root. Edit that
+     Terragrunt reads it from the unit folder. Edit that
      file rather than passing `-var`: a saved
      plan made with `-var gitops_revision=…` fails at `apply` with "Mismatch
      between input and plan variable value" because `local.auto.tfvars` still
@@ -200,13 +166,13 @@ How, with the override mechanism `10-cluster/scaleway` already has:
      unpushed branch silently falls back to `main`) when you run the plan, and
      keep it checked out until the apply is done (use a `git worktree` for any
      unrelated edit).
-3. `cd live/clusters/staging/10-cluster/scaleway && terragrunt plan -out=$PWD/tfplan`
+3. `mise run staging plan -out=$PWD/tfplan`
    (`-lock=false` for a look that must not block someone else's apply — the
    cluster is shared with other sessions), then
    confirm it only changes **revisions** plus the throwaway `wait_*` Jobs
    (`7 to add, 13–14 to change, 7 to destroy` is the normal shape of a
    repoint). Anything touching the cluster, node pool or LB is not a repoint.
-4. `terragrunt apply $PWD/tfplan`, in the background. When the domains are healthy the
+4. `mise run staging apply $PWD/tfplan`, in the background. When the domains are healthy the
    gate Jobs finish in about a minute; a long gate means some Application
    is genuinely not Healthy — look at it, don't wait it out. There is no final
    "everything is Healthy" gate on Scaleway: a successful apply proves nothing
@@ -245,7 +211,6 @@ Things that bit us doing this (2026-11-03/04, Crossview rollout):
 mise run test
 
 # Provider lock files
-mise run lock            # Re-generate every root's .terraform.lock.hcl for darwin_arm64 + linux_amd64
 
 # Linting
 actionlint .github/workflows/*.yml   # Lint GitHub Actions workflows (also runs as pre-push hook)
@@ -253,344 +218,51 @@ actionlint .github/workflows/*.yml   # Lint GitHub Actions workflows (also runs 
 
 ### Re-running `providers lock`
 
-The `.terraform.lock.hcl` in each root must cover **both** `darwin_arm64` (local dev) and `linux_amd64` (CI). Re-run `mise run lock` whenever you:
-
-- bump a provider version constraint in any `version.tf`
-- add a new provider to a root
-- see a CI failure on the `Verify OpenTofu Lock Files` workflow
-
-`mise run lock` is equivalent to:
+Lock files must cover **both** `darwin_arm64` and `linux_amd64`. Terragrunt keeps
+each unit's lock next to it in `live/`; the `*/managed` roots keep theirs in
+`modules/`. After bumping or adding a provider (or when `Verify OpenTofu Lock
+Files` fails):
 
 ```bash
-tofu -chdir=00-foundation/aws                providers lock -platform=darwin_arm64 -platform=linux_amd64
-tofu -chdir=00-foundation/scaleway             providers lock -platform=darwin_arm64 -platform=linux_amd64
-tofu -chdir=01-iam/bootstrap/aws               providers lock -platform=darwin_arm64 -platform=linux_amd64
-tofu -chdir=01-iam/bootstrap/scaleway          providers lock -platform=darwin_arm64 -platform=linux_amd64
-tofu -chdir=01-iam/workload/scaleway           providers lock -platform=darwin_arm64 -platform=linux_amd64
-tofu -chdir=02-encryption/aws                  providers lock -platform=darwin_arm64 -platform=linux_amd64
-tofu -chdir=03-storage/scaleway                providers lock -platform=darwin_arm64 -platform=linux_amd64
-tofu -chdir=04-vpn/wireguard-site-to-site      providers lock -platform=darwin_arm64 -platform=linux_amd64
-tofu -chdir=04-vpn/wireguard-exit              providers lock -platform=darwin_arm64 -platform=linux_amd64
-tofu -chdir=05-dns/scaleway                    providers lock -platform=darwin_arm64 -platform=linux_amd64
-tofu -chdir=10-cluster/scaleway                providers lock -platform=darwin_arm64 -platform=linux_amd64
-tofu -chdir=11-secrets/openbao/bootstrap        providers lock -platform=darwin_arm64 -platform=linux_amd64
-tofu -chdir=11-secrets/openbao/managed          providers lock -platform=darwin_arm64 -platform=linux_amd64
-tofu -chdir=12-monitoring/grafana/managed       providers lock -platform=darwin_arm64 -platform=linux_amd64
-tofu -chdir=13-tailscale/bootstrap              providers lock -platform=darwin_arm64 -platform=linux_amd64
-tofu -chdir=14-sso/managed                      providers lock -platform=darwin_arm64 -platform=linux_amd64
+export TG_DOWNLOAD_DIR=$PWD/.terragrunt-cache/check   # leaves the real caches alone
+terragrunt run --all --working-dir live --feature=cluster=true -- init -backend=false -upgrade
+terragrunt run --all --working-dir live --feature=cluster=true --no-auto-init -- \
+  providers lock -platform=darwin_arm64 -platform=linux_amd64
+# a */managed root:
+tofu -chdir=modules/14-sso/managed providers lock -platform=darwin_arm64 -platform=linux_amd64
 ```
-
-Commit the updated lock files alongside the version change.
 
 ## Architecture
 
-Terraform roots are organized by **domain** — the top-level folder is a numeric
-**pseudo-ID**, generally named after the domain's function rather than what it
-literally owns (`00-foundation`, `01-iam`, `02-encryption`...). The number
-roughly encodes apply order / blast-radius
-across domains, though it's a convention, not something any tooling enforces.
-Gaps in the sequence (`06`-`09`) are deliberate — room for future domains
-without a renumbering cascade; `10-cluster` in particular was moved up from
-`02-` on purpose to free up low numbers for domains like `02-encryption`.
-`11-secrets` and `12-monitoring` (2026-08-24, moved from `05-secrets` and
-`06-monitoring`) deliberately sit **after** `10-cluster`: both only apply
-successfully once the cluster exists and gitops has deployed the tool
-they configure onto it (`05-secrets/openbao/bootstrap`'s vault provider talks
-to OpenBao's own live route, `06-monitoring/grafana/managed`'s grafana
-provider talks to Grafana's) — numbering them ahead of `10-cluster` inverted
-the apply-order convention the prefix is supposed to encode. `06` had briefly
-been the first `07`-`09` gap filled (`06-monitoring/`); that gap is open again
-now that monitoring moved to `12`.
-
-The second path segment is the **cloud provider** a root targets (`aws`,
-`scaleway`) — a domain with only one provider still nests under it (e.g.
-`00-foundation/aws/`), so a second provider can be added later without a
-restructure. Within `01-iam/`, there's a further split by **lifecycle / who
-applies**: `bootstrap/` = human/admin-applied trust anchors (rare changes, need
-admin creds), `workload/` = admin-applied identities that aren't trust anchors
-(scoped credentials for a specific in-cluster workload, e.g. external-dns).
+Everything is under `modules/`, organized by **domain**: a numeric pseudo-ID
+roughly encoding apply order (gaps are deliberate), then the provider.
 
 ```
-live/                          # Terragrunt wiring ("Terragrunt (live/)" above):
-                               #   core/<core>/<root path>/ and
-                               #   clusters/<cluster>/<root path>/, plus
-                               #   root.hcl. Holds no resources — the code stays
-                               #   in the numbered domains below (their paths are
-                               #   pinned by the Crossplane Workspaces' ?ref=,
-                               #   never move them).
 modules/
-  scaleway-machine-identity/   # shared: IAM application + map of policies +
-                               #   rotating API key. Used by every Scaleway
-                               #   identity below instead of copy-pasted HCL.
-  scaleway-bucket-with-identity/ # shared: one bucket + (by default,
-                               #   create_identity = true) one scoped
-                               #   identity, generated/unique-by-construction
-                               #   from bucket_name (wraps
-                               #   scaleway-machine-identity). Used by
-                               #   03-storage/scaleway's and
-                               #   00-foundation/scaleway's for_each over
-                               #   var.buckets/var.state_buckets — add a
-                               #   bucket there by adding a map entry, not
-                               #   new resources. expiration_enabled = false
-                               #   opts a bucket's current-version object out
-                               #   of ever expiring (state buckets).
-00-foundation/
-  aws/                         # domain: the base AWS layer everything else
-                               #   used to depend on — the S3 bucket that USED
-                               #   TO hold every root's remote state (now only
-                               #   its own — see scaleway/ below), PLUS the
-                               #   GitHub OIDC provider + the one role
-                               #   (terraform-state-access) every workflow in
-                               #   this repo assumes for state R/W.
-                               #   Admin-applied.
-  scaleway/                    # domain: where every other root's state now
-                               #   lives (migrated 2026-08-19) — one dedicated
-                               #   bucket PER CONSUMING ROOT (var.state_buckets),
-                               #   not one shared bucket, since Scaleway IAM
-                               #   can only scope Object Storage permissions
-                               #   at the project level. See its README for
-                               #   the confirmed backend config (S3 native
-                               #   locking works, path-style + skip_s3_checksum
-                               #   required) and the still-open follow-up
-                               #   (.github/actions/terragrunt/action.yml isn't
-                               #   updated for Scaleway-hosted backends yet).
-01-iam/                        # domain: IAM identities & grants (non-AWS)
-  bootstrap/
-    aws/                       #   CI role scoped to 02-encryption/aws only
-                               #     (KMS + IAM user/access-key CRUD, plus the
-                               #     same state-bucket policy terraform-state-
-                               #     access uses) — see that section below
-    scaleway/                  #   Scaleway CI identity (github-ci: IAM app +
-                               #     2 policies + static API key)
-  workload/
-    scaleway/                  #   simple scoped workload identities, one
-                               #     module block per var.identities entry:
-                               #     today crossplane-state (Object Storage
-                               #     R/W for in-cluster applies' state reads).
-                               #     DNS credentials are in 05-dns/
-02-encryption/
-  aws/                         # domain: AWS KMS key + dedicated IAM user for
-                               #   OpenBao's auto-unseal. Standalone rather than
-                               #   folded into 11-secrets/openbao (different
-                               #   provider, different pattern — an AWS key/user
-                               #   pair, not an OpenBao/Vault-provider resource)
-03-storage/
-  scaleway/                    # domain: Scaleway tool buckets + their scoped
-                               #   identities — backup, velero, thanos, loki,
-                               #   tempo, argo_workflows_logs today; home for
-                               #   future tool buckets
-04-vpn/
-  wireguard-site-to-site/      # domain: WireGuard peer keypairs for the
-                               #   OpenBao tunnel (11-secrets/openbao's vault
-                               #   provider, not the human OIDC/UI login) —
-                               #   EXPLICITLY TEMPORARY, see its own README
-                               #   for why it isn't 01-iam/ or 11-secrets/ yet.
-                               #   Renamed from wireguard/ once a second,
-                               #   unrelated WireGuard deployment showed up
-                               #   below — pure directory rename, zero state
-                               #   migration (workspace_key_prefix/tfvars
-                               #   filename untouched, see "Backend keys are
-                               #   decoupled from paths" below)
-  wireguard-exit/              # domain: a second, unrelated WireGuard
-                               #   deployment — a consumer-style "exit node".
-                               #   Peers route ALL their traffic through it
-                               #   (real kernel IP forwarding + NAT), unlike
-                               #   the site-to-site tunnel's app-layer
-                               #   proxying — different scope, different
-                               #   threat model, deliberately not an
-                               #   extension of wireguard-site-to-site/. Own
-                               #   keys, own gitops app, own README
-05-dns/
-  scaleway/                    # domain: what a cluster needs to manage DNS --
-                               #   the external-dns identity (DNS zone records
-                               #   only), also used by cert-manager's DNS01
-                               #   webhook. No zone/record is Terraform-managed
-10-cluster/                    # domain: the Kubernetes platform (moved up from
-                               #   02- to free up low numbers for future domains)
-  modules/                     #   shared Terraform behind BOTH kind/ and
-                               #   scaleway/'s platform-apps DAG (infra#113)
-                               #   — platform-apps-dag (the ONE module both
-                               #   roots call: builds every domain's own
-                               #   ArgoCD Application from a `domains` map
-                               #   input, mostly sourced from live/types/
-                               #   (or kind's env/*.tfvars) — see that module's own
-                               #   variables.tf), argocd-base-values
-                               #   (shared ArgoCD helm_release resource
-                               #   sizing/GOMEMLIMIT/health-customization
-                               #   values fragment). Each root's own
-                               #   argocd.tf keeps only what's genuinely
-                               #   environment-specific: provider/cluster
-                               #   bootstrapping, OIDC login (authentik) vs. none,
-                               #   and the handful of truly dynamic values
-                               #   (resolved revision, root-owned Secret
-                               #   dependencies) merged onto that `domains`
-                               #   map before the one module call. Confirmed
-                               #   live (2026-09-17) that a fully free-form
-                               #   named cross-domain graph isn't
-                               #   expressible in one for_each'd resource at
-                               #   all (a real OpenTofu limitation:
-                               #   self-referencing for_each cycles) — see
-                               #   platform-apps-dag/main.tf's own header
-                               #   comment for why the real DAG instead
-                               #   reduces to six independently-named gates
-                               #   (crds-apps/secrets-apps/backups-apps/
-                               #   networking-controllers-apps/
-                               #   grafana-apps), each its own resource
-                               #   address so the graph stays acyclic while
-                               #   every domain that doesn't need a gate
-                               #   still runs in full parallel.
-  platform-apps/               #   the shared Helm chart driving the DAG
-                               #   above — every ArgoCD Application's own
-                               #   values-*.yaml, split one per domain (see
-                               #   its own README.md for the full
-                               #   secrets/monitoring/backups/networking
-                               #   design history). Lives at this domain's
-                               #   root, not nested under scaleway/ (moved
-                               #   there 2026-09-18, infra#115) — kind/ and
-                               #   scaleway/ both reference it symmetrically
-                               #   via modules/platform-apps-dag's own
-                               #   infra_source_path default, so nesting it
-                               #   under either root's own directory would
-                               #   misrepresent which environment actually
-                               #   owns it (neither does).
-  files/                       #   non-secret, environment-agnostic static
-                               #   assets referenced by more than a chart
-                               #   value — today just
-                               #   letsencrypt-staging-root-ca.pem (the
-                               #   Let's Encrypt staging root CA scaleway/
-                               #   injects into ArgoCD/Grafana's own OIDC
-                               #   trust when var.letsencrypt_staging is
-                               #   set). Same "domain root, not nested under
-                               #   one environment's own directory" reasoning
-                               #   as platform-apps/ above, even though
-                               #   scaleway/ is its only consumer today.
-  kind/                        #   ephemeral kind cluster — fast, free,
-                               #   on-every-PR validation of the
-                               #   platform-apps DAG (infra#110/#112). No
-                               #   backend (local state, dies with the CI
-                               #   runner) — see its own version.tf.
-  scaleway/                    #   Scaleway Kapsule cluster + ArgoCD bootstrap (homelab; WIP)
-11-secrets/                    # (was 05-secrets/, moved 2026-08-24 to sit
-                               #   after 10-cluster — see the numbering note
-                               #   above)
-  openbao/                     # domain: OpenBao itself (bootstrap/ +
-                               #   managed/, see that directory) —
-                               #   untouched by the 2026-07-30 buckets/IAM
-                               #   consolidation. bootstrap/'s AppRole
-                               #   identity (managed/'s old everyday
-                               #   identity) was deleted entirely 2026-09-30
-                               #   (infra#115 follow-up) once OIDC
-                               #   (laptop)/Kubernetes auth (in-cluster)
-                               #   covered every real execution context
-                               #   with no static secret to rotate — but
-                               #   bootstrap/ itself came back right after,
-                               #   minimal, scoped to just the one
-                               #   Kubernetes-auth role Crossplane's own
-                               #   Workspace needs to self-bootstrap
-                               #   managed/ (its own unattended applier) —
-                               #   see managed/version.tf's own
-                               #   vault_auth_method comment and
-                               #   bootstrap/README.md for the full "why"
-12-monitoring/                 # (was 06-monitoring/, moved 2026-08-24, same
-                               #   reason as 11-secrets/ above)
-  grafana/                     # domain: Grafana, managed by Terraform
-                               #   (just managed/ — no bootstrap/ split
-                               #   unlike 11-secrets/openbao: Grafana's
-                               #   admin password is already Terraform state
-                               #   in 11-secrets/openbao/managed, so
-                               #   managed/ authenticates as admin directly,
-                               #   no minted trust anchor. Its own domain
-                               #   since 11-secrets/ is scoped to OpenBao's
-                               #   own config specifically, not any tool
-                               #   that happens to need IaC.
-                               #   Also holds the hand-written dashboard
-                               #   "OpenTofu Workspaces (apply logs)" (Loki
-                               #   logs of the Crossplane-run `tofu apply`s,
-                               #   see its README).
-13-tailscale/                  # domain: live GitHub Actions debugging
-                               #   (infra#110) — the tailnet ACL + OIDC
-                               #   federation trust any workflow's debug
-                               #   step consumes. Own top-level domain
-                               #   rather than folded into 01-iam/ (not a
-                               #   Scaleway identity) — see its README for
-                               #   why bootstrap/ still mirrors 01-iam/'s
-                               #   lifecycle split.
-  bootstrap/                   #   the tailnet ACL (SSH grant to
-                               #   tag:ci-debug) + a
-                               #   tailscale_federated_identity trusting
-                               #   GitHub's own OIDC tokens directly — no
-                               #   static secret. Human-applied trust
-                               #   anchor, needs a manually-generated
-                               #   Tailscale API key (chicken-and-egg, like
-                               #   every other bootstrap root).
+  core/                          # the core: composes the domains below (one state)
+  00-foundation/{aws,scaleway}   # AWS bucket + GitHub OIDC role; state buckets
+  01-iam/                        # bootstrap/{aws,scaleway} (CI), workload/scaleway
+  02-encryption/aws              # KMS key + IAM user for OpenBao auto-unseal
+  03-storage/scaleway            # tool buckets + their identities
+  04-vpn/                        # wireguard-site-to-site, wireguard-exit
+  05-dns/scaleway                # external-dns identity
+  10-cluster/                    # scaleway/ (+ bootstrap/: all that lives in
+                                 #   Kubernetes), kind/, modules/, platform-apps/, files/
+  11-secrets/openbao/            # bootstrap/ (own unit), managed/ (Crossplane)
+  12-monitoring/grafana/managed  # Crossplane
+  14-sso/managed                 # Crossplane (authentik)
+  forgejo/managed                # Crossplane
+  scaleway-machine-identity/     # shared
+  scaleway-bucket-with-identity/ # shared
+live/                            # Terragrunt, see live/README.md
 ```
 
-**The dependency spine** runs forward: `00-foundation/aws` (bucket + CI's AWS
-role) → everything else, since every other root's backend USED TO point at
-that bucket. As of the AWS→Scaleway state-backend migration
-(`00-foundation/scaleway`, 2026-08-19, `00-foundation/aws` last, with
-Terragrunt) — every root's state now lives in its own dedicated bucket under
-`00-foundation/scaleway` instead (one bucket per root, see that root's
-README for why). `terraform-state-access` (the role every workflow assumes
-by default) is scoped to exactly S3 read/write on the AWS state bucket — no
-IAM-management capability at all — but is now only load-bearing for roots
-that still live there (none any more); its continued presence
-in `.github/actions/terragrunt/action.yml` as a required input is dead weight
-for every migrated root's workflow until that action is updated to pass
-Scaleway credentials instead (follow-up work, not yet done). Only one other
-role exists, `01-iam/bootstrap/aws`'s `openbao-unseal-ci`, and it's narrowly
-scoped too: KMS + IAM user/access-key CRUD under `/openbao/`, nothing
-broader, plus (via a `terraform_remote_state` lookup, not a hardcoded ARN)
-the same state-bucket policy `terraform-state-access` uses — a grant that's
-now vestigial too, since `01-iam/bootstrap/aws`'s own backend also migrated
-to Scaleway and no longer needs it. (This two-role setup replaced a larger system, retired 2026-07-30: the
-original `01-iam/bootstrap/aws` + `01-iam/ci-managed/aws-state-access` together
-built a "CI can safely mint further IAM roles" mechanism — a permissions
-boundary + a policy letting the CI role create/attach *any* other role under a
-managed path — whose only actual consumer was minting the one role that did
-state R/W. Once that role's job narrowed to exactly "read/write this bucket,"
-there was no general IAM-management capability left to guard against
-escalating, so the guardrail system went with it. `02-encryption/aws` needing
-its own broader-than-S3 AWS rights later is why `01-iam/bootstrap/aws` came
-back — but scoped to just that one domain's resource types, not "create any
-role.")
+Paths in the sections below are relative to `modules/`. The domain modules have no
+provider block: `modules/core` (or the root itself) configures them. A domain that
+the cluster or OpenBao consumes is exposed as one output of `modules/core`.
 
-**Backend keys are decoupled from paths, but by convention they're kept in
-sync.** Each root pins its own `workspace_key_prefix` in `version.tf`, and the
-workspace name comes from the `env/<name>.tfvars` filename — **neither is
-mechanically tied to the directory**, so a `git mv` alone never breaks a
-backend. As of the 2026-08-24 workspace-naming refacto, every root's prefix
-mirrors its own directory path, and every workspace name is that path
-flattened with hyphens and suffixed `-dev` (the environment this whole repo
-runs — a personal dev homelab, never staging or prod), e.g.
-`11-secrets/openbao/bootstrap` → prefix `11-secrets/openbao/bootstrap`,
-workspace `11-secrets-openbao-bootstrap-dev`. Before this refacto several
-roots had drifted out of sync after being moved or renamed (prefixes in the
-wrong segment order, workspace names inherited from a since-renamed
-directory, `10-cluster/scaleway` even carrying the misleading name
-`02-cluster-staging`) — all fixed by migrating each root's state into its new
-prefix/workspace via `tofu state pull` + `state push` (old state objects
-left orphaned in the same bucket, never deleted — see each root's
-`version.tf` header comment for its specific before/after).
-
-**If a root's workspace name feeds a real resource name** (grep
-`terraform.workspace` in `main.tf` — as of this refacto that's
-`02-encryption/aws` (AWS KMS alias + IAM user; **`aws_iam_access_key.user` is
-`ForceNew`**, so a workspace rename there would rotate OpenBao's unseal
-credential unless the derived name is first frozen to a hardcoded local, as
-`02-encryption/aws/main.tf`'s `local.unseal_name` now is), `03-storage/scaleway`,
-`01-iam/workload/scaleway` and `05-dns/scaleway` (Scaleway IAM application/policy names —
-confirmed in-place-renamable, no credential rotation, since Scaleway API keys
-are tied to `application_id` not name) — always verify with `tofu plan`
-before applying a workspace rename, and don't assume every provider handles
-a name change the same way AWS's IAM access key does.
-
-Going forward: if you move a root to a new directory, keep the prefix/
-workspace in sync **only if you also migrate the state the same way**
-(pull from the old location, reconfigure, push into the new one, leave the
-old object orphaned). A pure `git mv` with the prefix/tfvars left alone is
-still valid and zero-risk — just don't let the drift linger indefinitely
-the way it did before this refacto.
+The buckets of the former one-state-per-root layout (`id-terraform-state-<root>`)
+still exist with their states, untouched. Removing them is a separate step.
 
 ### `10-cluster/*`
 
@@ -780,10 +452,6 @@ AWS KMS key + a single-purpose IAM user for OpenBao's `seal "awskms"` auto-unsea
 
 Scaleway tool buckets + their scoped identities, each with its own bucket AND its own workload identity — kept as separate buckets/identities (not a shared bucket) because Velero writing into a shared bucket once broke OpenBao's `s3cmd`-based retention cleanup (confirmed live 2026-07-28), and Scaleway IAM can't scope Object Storage permissions below project level anyway. Six today: `backup` (OpenBao's own raft snapshots), `velero` (Kubernetes backups), `thanos` (Prometheus TSDB block storage, near-term/no-GLACIER), `loki` (log chunk storage, 1-day rolling retention matching Loki's own compactor), `tempo` (trace block storage, same 1-day shape), `argo_workflows_logs` (archived Argo Workflows container logs, same 1-day shape). One `module "buckets"` block with `for_each = var.buckets` (via `modules/scaleway-bucket-with-identity`) instantiates every bucket in `main.tf` — add a future tool bucket by adding a map entry to `var.buckets`, no new `.tf` resources. Renamed from `03-backup/scaleway` (which also held the OpenBao unseal KMS resources, now `02-encryption/aws`).
 
-### `13-tailscale/bootstrap/`
-
-**Superseded by headscale** (see "headscale" above), pending removal. The Tailscale-side trust anchor for live GitHub Actions debugging (infra#110, see "Live debugging via Tailscale SSH" above) — a `tailscale_acl` with TWO grants for `tag:ci-debug` (confirmed live 2026-09-17 that both are required: the `ssh` block alone governs SSH auth but grants no network reachability, so a general `acls` entry -- `autogroup:member` → `tag:ci-debug:*` -- is what actually gets a tag:ci-debug node into a member device's netmap at all; without it the node doesn't even appear as a peer despite joining successfully) plus a `tailscale_federated_identity` trusting GitHub Actions' own OIDC tokens directly (`issuer = token.actions.githubusercontent.com`, `subject = repo:IntegratedDynamic/infrastructure:*`, mirroring this repo's existing AWS OIDC trust scope) — `.github/actions/debug-tailscale` presents the calling job's own token, no static secret ever stored in GitHub. A `01-iam/bootstrap/`-style trust anchor in spirit (human-applied, rare changes, needs a manually-generated Tailscale API key — same chicken-and-egg every other bootstrap root has) but kept as its own top-level domain since it isn't a Scaleway identity; `13-tailscale/workload/` is a natural place for future scoped per-project Tailscale identities without a restructure. `tailscale_acl`'s `overwrite_existing_content = true` means an apply **replaces** the tailnet's whole policy file, not merges — see the root's own README before ever running `apply` here.
-
 ### `14-sso/managed/`
 
 authentik-as-code (infra issue #135), the platform's single identity provider
@@ -849,9 +517,8 @@ code to these repos.
 **CI**: `.github/actions/debug-tailscale` joins this network through
 `headscale-sts`, a third-party stopgap until headscale does workload identity
 federation itself (juanfont/headscale#3303); remove it then.
-`13-tailscale/bootstrap` and the `TS_*` secrets are the previous Tailscale SaaS
-setup: no workflow of this branch uses them any more, and they can be removed
-once the headscale path has been seen working on `main`.
+The former Tailscale SaaS root (`13-tailscale`) is gone from the code; its two
+resources were left in place, unmanaged.
 
 ## Conventions
 
@@ -865,7 +532,9 @@ once the headscale path has been seen working on `main`.
 
 **Internal vs external secrets (two lifecycles, one layout `kv/apps/<app>/...`)**: an *external* secret (someone must supply the value: a Slack token, a GitHub App key...) lives in `kv/apps/<app>/credentials`, owned by Terraform as described here — a human seed apply when one is first introduced is expected and unavoidable. An *internal* secret (a purely random string nobody outside the cluster needs) lives in `kv/apps/<app>/eso-generated` and is generated in-cluster by ESO, in the consumer's own chart: `Password` generators -> local Secret -> `PushSecret` (`updatePolicy: IfNotExists`, whole Secret in one object) -> OpenBao -> `ExternalSecret`. No Terraform apply or Crossplane Workspace sits on its path, which removes the chicken-and-egg (a Workspace downstream of the secrets gate cannot create a secret that gate waits for). Terraform never declares an object named `eso-generated`. The `eso-generate` policy (`11-secrets/openbao/managed`) scopes ESO to exactly `kv/{data,metadata}/apps/+/eso-generated`; see its comment for why it cannot be create-only (overwrite protection is the PushSecret's `IfNotExists`) and why it repeats `read` (Vault applies only the most specific matching rule). Reference implementation: `gitops` `services/platform/authentik/secret`. Existing random secrets in `11-secrets/openbao/managed` migrate opportunistically, not in bulk. The goal is that a **fresh cluster is reproducible from git with no manual step**. A secret that can't be generated (issued by a third party) still gets its `vault_kv_secret_v2` resource there, fed through a `sensitive` variable, like `secrets_sync_github_eso_private_key`; secrets Terraform can mint itself use `random_password`. If delivering such a value to the Crossplane-applied Workspace is the hard part, solve that (it is the real work) rather than falling back to a manual write. Applying that root is itself done through Crossplane (the unattended `openbao-managed` Workspace), the convenient path — prefer it to a local `tofu apply`.
 
-**Per-instance variables**: a root declares them in `env/<root-path-flattened>-<instance>.tfvars`; Terragrunt picks the file from the unit's path ("Terragrunt (`live/`)" above). The `*/managed` roots keep the former workspace convention, since Crossplane runs `tofu` on them directly: the filename is the OpenTofu workspace name. The reusable **composite action `.github/actions/terragrunt`** takes `unit` (a Terragrunt unit under `live/`) + `command` (`plan`/`apply`/`destroy`/`hard-destroy`) + `state-backend` + `aws-role-arn` (all non-secret inputs) and runs `terragrunt` in that unit, after minting an Infisical OIDC token (skippable) and assuming the AWS role via OIDC. The action takes **no secret inputs**: provider credentials (`SCW_*`, `INFISICAL_MACHINE_IDENTITY_ID`) are read from the job env. The calling **workflow** owns the trigger→command mapping (push → apply, schedule → destroy, else plan), the `concurrency` guard, and the `environment` that scopes credentials — Scaleway keys live in the `scaleway` environment and are exposed to the action as job `env:` (never as plain inputs). The repo must be checked out before calling the action (it is a local action). Per-run values a unit reads with `get_env()` (`PR_NUMBER`, `HEAD_REF`, see `live/clusters/ephemeral`) are set in the job `env:` like the credentials.
+**Per-instance values** are Terragrunt `inputs` under `live/` ("Terragrunt (`live/`)"
+above). The `*/managed` roots keep `env/<workspace>.tfvars`, since Crossplane runs
+`tofu` on them directly: the filename is the OpenTofu workspace name. The reusable **composite action `.github/actions/terragrunt`** takes `unit` (a Terragrunt unit under `live/`) + `command` (`plan`/`apply`/`destroy`/`hard-destroy`) + `state-backend` + `aws-role-arn` (all non-secret inputs) and runs `terragrunt` in that unit, after minting an Infisical OIDC token (skippable) and assuming the AWS role via OIDC. The action takes **no secret inputs**: provider credentials (`SCW_*`, `INFISICAL_MACHINE_IDENTITY_ID`) are read from the job env. The calling **workflow** owns the trigger→command mapping (push → apply, schedule → destroy, else plan), the `concurrency` guard, and the `environment` that scopes credentials — Scaleway keys live in the `scaleway` environment and are exposed to the action as job `env:` (never as plain inputs). The repo must be checked out before calling the action (it is a local action). Per-run values a unit reads with `get_env()` (`PR_NUMBER`, `HEAD_REF`, see `live/clusters/ephemeral`) are set in the job `env:` like the credentials.
 
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,

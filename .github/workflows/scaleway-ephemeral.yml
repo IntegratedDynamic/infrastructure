@@ -7,7 +7,7 @@ run-name: "Terragrunt ${{ (github.event.action == 'closed' || github.event.actio
 # state). This is iteration 2: a PR on THIS repo, carrying the
 # `ephemeral-cluster` label, gets its own full copy of the homelab cluster in
 # its own state (instance pr-<number>) and a "-pr-<number>" suffix
-# on every platform hostname (see 10-cluster/scaleway/variables.tf's
+# on every platform hostname (see modules/10-cluster/scaleway/variables.tf's
 # env_suffix) -- so it never contends with main's live cluster over DNS
 # records, the LB, or the wildcard TLS cert. Opt-in via the label (not every
 # PR -- a Kapsule cluster + node pool + LB is real money, see this repo's own
@@ -22,7 +22,7 @@ run-name: "Terragrunt ${{ (github.event.action == 'closed' || github.event.actio
 #
 # No new state bucket, no new IAM identity: the Terragrunt unit only ever points
 # at the SAME bucket/state-backend identity scaleway.yml uses
-# (id-terraform-state-10-cluster-scaleway) -- a fresh state is just a new key
+# (id-terraform-state-clusters) -- a fresh state is just a new key
 # under that same bucket, and the cross-root credential reads
 # (backup/openbao-unseal/dns state) are shared, unmodified, read-only
 # lookups every environment can use identically.
@@ -51,13 +51,12 @@ permissions:
   contents: read
 
 # Config, not secrets -- which Terragrunt unit this workflow derives every
-# ephemeral cluster from (live/<unit>: environment "ephemeral", root
-# 10-cluster/scaleway). Plain workflow-level env for now (available as both
+# ephemeral cluster from (live/<unit>: environment "ephemeral"). Plain workflow-level env for now (available as both
 # ${{ env.* }} in `with:` fields and a real shell var in `run:` steps); promote
 # to real repo/org `vars.*` later if more than this one workflow ever needs to
 # agree on it.
 env:
-  TG_UNIT: clusters/ephemeral/10-cluster/scaleway
+  TG_UNIT: clusters/ephemeral
 
 jobs:
   terragrunt:
@@ -89,7 +88,7 @@ jobs:
       SCW_DEFAULT_ORGANIZATION_ID: ${{ vars.SCW_DEFAULT_ORGANIZATION_ID }}
       SCW_DEFAULT_PROJECT_ID: ${{ vars.SCW_DEFAULT_PROJECT_ID }}
       # Read by live/clusters/ephemeral through get_env(): the state key
-      # (10-cluster/scaleway/pr-<PR_NUMBER>/), cluster_name/env_suffix, and the
+      # (clusters/ephemeral/pr-<PR_NUMBER>/), cluster_name/env_suffix, and the
       # PR's own head ref as infra_revision. HEAD_REF is a branch name chosen by
       # the PR author: it only ever reaches OpenTofu as one `-var` argument
       # (Terragrunt execs it directly, no shell), never as shell text.

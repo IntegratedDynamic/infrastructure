@@ -28,8 +28,8 @@ resource "time_rotating" "this" {
 }
 
 resource "scaleway_iam_api_key" "this" {
-  application_id      = scaleway_iam_application.this.id
-  description         = var.api_key_description
-  default_project_id  = var.project_id
-  expires_at          = time_rotating.this.rotation_rfc3339
+  application_id     = scaleway_iam_application.this.id
+  description        = var.api_key_description
+  default_project_id = var.project_id
+  expires_at         = time_rotating.this.rotation_rfc3339
 }

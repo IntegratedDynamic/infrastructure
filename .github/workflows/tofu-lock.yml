@@ -1,50 +1,52 @@
 name: Verify OpenTofu Lock Files
 
-# Fails if any root's .terraform.lock.hcl is incomplete or stale for the
-# expected platforms (darwin_arm64 + linux_amd64). Re-runs `providers lock`
-# for both platforms and fails on any diff, so a lock missing EITHER
-# platform's hashes is caught regardless of the runner OS (a plain
-# `init -lockfile=readonly` on a linux runner would miss a darwin-only lock).
-# `providers lock` only talks to the provider registry, so no backend creds.
-# The lock file keeps its .terraform.lock.hcl name under OpenTofu.
+# Fails if a .terraform.lock.hcl is incomplete or stale for darwin_arm64 +
+# linux_amd64: re-runs `providers lock` for both and fails on any diff.
+# Terragrunt keeps each unit's lock file next to it (live/); the `*/managed`
+# roots, which Crossplane applies with bare tofu, keep theirs in modules/.
+# `providers lock` only talks to the registry: no credentials (the cluster units
+# skip the core's outputs for these commands, live/clusters/cluster.hcl).
 
 on:
   pull_request:
     paths:
       - '**/.terraform.lock.hcl'
       - '**/version.tf'
+      - 'live/**'
       - '.github/workflows/tofu-lock.yml'
+
+permissions:
+  contents: read
 
 jobs:
   lock-check:
-    permissions:
-      contents: read
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        root:
-          - 00-foundation/aws
-          - 01-iam/bootstrap/aws
-          - 01-iam/bootstrap/scaleway
-          - 01-iam/workload/scaleway
-          - 02-encryption/aws
-          - 03-storage/scaleway
-          - 05-dns/scaleway
-          - 10-cluster/scaleway
+    timeout-minutes: 15
+    env:
+      TG_NON_INTERACTIVE: "true"
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
 
-      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
-          # Keep in sync with mise.toml [tools] opentofu version.
-          tofu_version: "1.12"
+          install_args: opentofu terragrunt
 
-      - name: Re-lock providers for both platforms and assert no drift
+      - name: Re-lock the Terragrunt units
         run: |
-          tofu -chdir=${{ matrix.root }} init -backend=false
-          tofu -chdir=${{ matrix.root }} providers lock \
-            -platform=darwin_arm64 -platform=linux_amd64
-          git diff --exit-code -- ${{ matrix.root }}/.terraform.lock.hcl
+          terragrunt run --all --working-dir live --feature=cluster=true -- init -backend=false -input=false
+          terragrunt run --all --working-dir live --feature=cluster=true --no-auto-init -- \
+            providers lock -platform=darwin_arm64 -platform=linux_amd64
+
+      - name: Re-lock the Crossplane-applied roots
+        run: |
+          for root in modules/11-secrets/openbao/managed modules/12-monitoring/grafana/managed modules/14-sso/managed modules/forgejo/managed; do
+            tofu -chdir="$root" init -backend=false -input=false
+            tofu -chdir="$root" providers lock -platform=darwin_arm64 -platform=linux_amd64
+          done
+
+      - name: Assert no drift
+        run: |
+          git status --porcelain -- '*.terraform.lock.hcl'
+          test -z "$(git status --porcelain -- '*.terraform.lock.hcl')"

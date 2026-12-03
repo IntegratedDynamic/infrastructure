@@ -22,15 +22,15 @@ module "single_policy" {
   source = "../.."
 
   application_name = "example-single"
-  project_id        = "00000000-0000-0000-0000-000000000000"
+  project_id       = "00000000-0000-0000-0000-000000000000"
 
   policies = {
     default = {
       name = "example-single-objects"
       rules = [
         {
-          project_ids           = ["00000000-0000-0000-0000-000000000000"]
-          permission_set_names  = ["ObjectStorageObjectsRead", "ObjectStorageObjectsWrite"]
+          project_ids          = ["00000000-0000-0000-0000-000000000000"]
+          permission_set_names = ["ObjectStorageObjectsRead", "ObjectStorageObjectsWrite"]
         }
       ]
     }
@@ -42,15 +42,15 @@ module "dual_policy" {
   source = "../.."
 
   application_name = "example-dual"
-  project_id        = "00000000-0000-0000-0000-000000000000"
+  project_id       = "00000000-0000-0000-0000-000000000000"
 
   policies = {
     cluster_management = {
       name = "example-cluster-management"
       rules = [
         {
-          project_ids           = ["00000000-0000-0000-0000-000000000000"]
-          permission_set_names  = ["KubernetesFullAccess"]
+          project_ids          = ["00000000-0000-0000-0000-000000000000"]
+          permission_set_names = ["KubernetesFullAccess"]
         }
       ]
     }
@@ -58,12 +58,12 @@ module "dual_policy" {
       name = "example-backup-management"
       rules = [
         {
-          project_ids           = ["00000000-0000-0000-0000-000000000000"]
-          permission_set_names  = ["ObjectStorageBucketsRead", "ObjectStorageBucketsWrite"]
+          project_ids          = ["00000000-0000-0000-0000-000000000000"]
+          permission_set_names = ["ObjectStorageBucketsRead", "ObjectStorageBucketsWrite"]
         },
         {
-          organization_id       = "00000000-0000-0000-0000-000000000000"
-          permission_set_names  = ["IAMApplicationManager", "IAMPolicyManager"]
+          organization_id      = "00000000-0000-0000-0000-000000000000"
+          permission_set_names = ["IAMApplicationManager", "IAMPolicyManager"]
         }
       ]
     }

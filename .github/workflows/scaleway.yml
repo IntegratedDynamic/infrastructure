@@ -13,7 +13,7 @@ name: Terragrunt — Scaleway cluster
 # you're inside a run looking at its logs.
 run-name: "Terragrunt ${{ inputs.command || (github.event_name == 'push' && 'apply (merge to main)' || 'scheduled up/down') }} — Scaleway cluster (env: ${{ inputs.environment || 'scaleway' }}) @ ${{ github.ref_name }}"
 
-# Drives 10-cluster/scaleway through the .github/actions/terragrunt composite action.
+# Drives modules/10-cluster/scaleway (unit live/clusters/staging) through the .github/actions/terragrunt composite action.
 #
 # Iteration 1 (2026-08-25): workflow_dispatch only, mirroring a local
 # `tofu plan|apply|destroy` 1:1 (apply = up, destroy = down). This root's
@@ -103,14 +103,13 @@ permissions:
   contents: read
 
 # Config, not secrets -- which Terragrunt unit this workflow drives
-# (live/<unit>: environment "staging", root 10-cluster/scaleway; live/root.hcl
-# derives the state key and the env/*.tfvars from that path). Plain
+# (live/<unit>; live/root.hcl derives the state key from that path). Plain
 # workflow-level env for now (available as both ${{ env.* }} in `with:`
 # blocks and a real shell var in `run:` steps); promote to real repo/org
 # `vars.*` later if more than this one workflow ever needs to agree on
 # them.
 env:
-  TG_UNIT: clusters/staging/10-cluster/scaleway
+  TG_UNIT: clusters/staging
 
 jobs:
   terragrunt:
