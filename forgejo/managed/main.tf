@@ -5,7 +5,7 @@
 resource "forgejo_organization" "mirror" {
   name        = var.mirror_org
   description = "Read-only mirrors of ${var.github_org} on GitHub. Do not push here."
-  visibility  = "private"
+  visibility  = "limited"
 }
 
 resource "forgejo_repository" "mirror" {
