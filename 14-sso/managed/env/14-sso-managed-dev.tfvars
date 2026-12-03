@@ -33,7 +33,9 @@ applications = {
   # separate `forgejo` client below. Git over HTTP and the API are exempt in the
   # gitops chart (charts/sso-guard, templates/httproute-machine.yaml).
   git = {
-    name        = "Forgejo"
+    # Not "Forgejo": authentik provider names are unique, and the OIDC client
+    # `forgejo` above already has that name.
+    name        = "Forgejo (web)"
     host_prefix = "git"
     groups      = ["platform-users", "platform-admins"]
     section     = "Platform"
