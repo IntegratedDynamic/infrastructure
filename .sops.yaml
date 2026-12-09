@@ -1,0 +1,16 @@
+# SOPS: what encrypts the catalog of external secrets
+# (live/core/main/openbao-secrets/secrets.sops.yaml).
+#
+# The key is the one that auto-unseals OpenBao (modules/02-encryption/aws): the
+# same key protects OpenBao and the file that fills it. `aws_profile` is
+# explicit because AWS_ACCESS_KEY_ID holds the Scaleway state key in this repo.
+# Access = `aws sso login --profile infrastructure`.
+#
+# Only the values are encrypted: names and `consumers` stay readable in a diff.
+creation_rules:
+  - path_regex: ^live/core/main/openbao-secrets/.*\.sops\.yaml$
+    unencrypted_regex: ^consumers$
+    key_groups:
+      - kms:
+          - arn: arn:aws:kms:eu-west-3:503577850357:key/367e11de-75f4-4df0-a038-b6cf06ae2ead
+            aws_profile: infrastructure
