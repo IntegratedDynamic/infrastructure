@@ -1013,21 +1013,18 @@ resource "vault_kv_secret_v2" "tempo_scaleway_s3_credentials" {
   })
 }
 
-# apps/argo-workflows/scaleway-log-archive-credentials — the Argo Workflows
-# controller's own object-storage credentials for archiving container logs
-# (artifactRepository.archiveLogs, gitops repo services/platform/argo-
-# workflows/chart values-scaleway.yaml). Separate bucket + IAM key from every
-# other tool bucket (03-storage/scaleway/env/*.tfvars' argo_workflows_logs
-# entry) — same "one bucket, one identity, per consumer, never shared"
-# contract (03-storage/README.md) as thanos/loki/tempo above.
-resource "vault_kv_secret_v2" "argo_workflows_logs_scaleway_s3_credentials" {
-  mount = vault_mount.kv.path
-  name  = "apps/argo-workflows/scaleway-log-archive-credentials"
+# Argo Workflows is gone, and so is its log-archive bucket and identity. Terraform
+# must NOT delete the kv/apps/argo-workflows/scaleway-log-archive-credentials
+# object (same 403 as dex above: no `delete` on kv/data/apps/*): `destroy = false`
+# drops it from state. It holds the key of an identity that no longer exists, so
+# it is harmless; an admin can remove it by hand:
+# `bao kv metadata delete kv/apps/argo-workflows/scaleway-log-archive-credentials`.
+removed {
+  from = vault_kv_secret_v2.argo_workflows_logs_scaleway_s3_credentials
 
-  data_json = jsonencode({
-    SCW_ACCESS_KEY = data.terraform_remote_state.core.outputs.storage.argo_workflows_logs_workload_access_key
-    SCW_SECRET_KEY = data.terraform_remote_state.core.outputs.storage.argo_workflows_logs_workload_secret_key
-  })
+  lifecycle {
+    destroy = false
+  }
 }
 
 # State credentials of the Crossplane Workspaces (gitops repo

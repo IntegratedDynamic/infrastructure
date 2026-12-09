@@ -114,8 +114,8 @@ resource "grafana_service_account_token" "mcp_claude_code" {
 # Grafana served "Prometheus" under a different random uid than the one in
 # state, so `apply` tried a plain POST /datasources for a name that already
 # existed and wedged on a 409 (the provider has no adopt-if-present
-# behavior). The Argo Workflows preflight script that used to work around
-# this with `state rm` + `import` is gone (issue #101). Two things replace
+# behavior). The preflight script that used to work around this with
+# `state rm` + `import` is gone (issue #101). Two things replace
 # it: (1) the pinned `uid` here removes the drift class for a
 # state-intact restore -- every snapshot carries the datasource under uid
 # "prometheus", so a plain refresh matches; (2) the config-driven `import`

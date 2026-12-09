@@ -126,8 +126,7 @@ tofu -chdir=modules/12-monitoring/grafana/managed apply -var-file=env/12-monitor
 
 In-cluster this root is reconciled continuously by Crossplane
 (`opentofu.upbound.io/Workspace` `grafana-managed`, gitops repo's
-`services/platform/crossplane`) against `main` — issue #101, replacing the
-Argo Workflows CronWorkflow. `TF_VAR_grafana_admin_password` /
+`services/platform/crossplane`) against `main` — issue #101. `TF_VAR_grafana_admin_password` /
 `TF_VAR_grafana_url` come from that chart's env wiring (the
 `crossplane-grafana-admin` ESO Secret + a literal). No cross-root state
 read and no explicit ordering primitive — Grafana just has to be reachable,

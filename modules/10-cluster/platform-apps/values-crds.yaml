@@ -15,10 +15,7 @@
 # for the exact vendoring method). That chart's own competing copy stays
 # disabled (`crds.enabled: false` in gitops repo's own values-scaleway.yaml)
 # -- see platform-apps/README.md's "One CRDs domain for the whole platform"
-# section for the full rationale and the one deliberate exception
-# (argo-workflows' CRDs, installed via a Helm hook Job rather than a plain
-# template or native crds/ folder -- no active cross-release race to fix,
-# documented on that chart's own Chart.yaml instead of extracted here).
+# section for the full rationale.
 #
 # external-secrets/velero were extracted here too on 2026-08-26/27, then
 # REVERTED 2026-08-27 (after live-testing the letsencrypt_staging flag

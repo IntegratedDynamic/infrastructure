@@ -41,7 +41,7 @@ apps:
   - {name: external-dns, namespace: external-dns, chartPath: services/platform/external-dns/chart, valueFile: values-scaleway.yaml, wave: "0", syncWaveLabelPaths: ['external-dns.podLabels.scalepack\.fr/sync-wave']}
   # ── wave 1: every product's bare `*-gateway` HTTPRoute chart ───────────
   # dex-gateway, grafana-gateway, argocd-config-gateway,
-  # argo-workflows-gateway, openbao-gateway -- each is nothing but a bare
+  # openbao-gateway -- each is nothing but a bare
   # HTTPRoute (see each one's own templates/httproute.yaml), no
   # interdependency between them. Each attaches to the `Gateway` object
   # wave 0's gateway-config creates, so wave 0 being Healthy is their only
