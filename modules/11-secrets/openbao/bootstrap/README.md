@@ -77,14 +77,19 @@ root exists) the first time, and by either a human (OIDC) or Crossplane
 
 ## Apply
 
-Run it when a new cluster is bootstrapped. The unit wires the backend, the state
-key and the address; `root_token` is the one input left to you
-(`TF_VAR_root_token`, or a gitignored `local.auto.tfvars` for now).
+**One-time setup.** The trust anchor lives in OpenBao itself, so every cluster
+restored from a raft snapshot already has it: nothing to run when a cluster is
+rebuilt. Run this root only against an OpenBao that was never bootstrapped (the
+very first one, or one started from scratch without a snapshot).
+
+The unit wires the backend, the state key and the address. The root token is
+never stored: pass it for that single run.
 
 ```bash
-export TF_VAR_root_token=...
-mise run openbao-bootstrap plan     # review first
-mise run openbao-bootstrap apply
+cd live/core/main/openbao-bootstrap
+export TF_VAR_root_token=...     # from `bao operator init`, then discarded
+terragrunt plan                  # review first
+terragrunt apply
 ```
 
 > Never `tofu apply`/`destroy` here without explicit approval — this is a

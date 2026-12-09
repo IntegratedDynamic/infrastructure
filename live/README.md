@@ -29,9 +29,6 @@ aws sso login --profile infrastructure   # the core has AWS resources
 mise run core plan
 mise run core apply
 
-mise run openbao-bootstrap plan          # a new cluster: needs TF_VAR_root_token
-mise run openbao-bootstrap apply
-
 mise run staging plan
 mise run staging apply
 mise run staging destroy
