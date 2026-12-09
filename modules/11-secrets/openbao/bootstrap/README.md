@@ -68,21 +68,23 @@ root exists) the first time, and by either a human (OIDC) or Crossplane
 - **S3 state backend**: same AWS-style env vars as every other Scaleway-
   hosted root (`export AWS_ACCESS_KEY_ID=$(scw config get access-key)`
   etc. — see the repo root `CLAUDE.md`'s Setup section).
-- **`var.vault_address`**: defaults to the in-cluster Service
-  (`http://openbao.openbao.svc:8200/`), reachable via
-  `kubectl port-forward -n openbao openbao-0 <local-port>:8200` — pass
-  `-var vault_address=http://127.0.0.1:<local-port>/` for the latter.
+- **`var.vault_address`**: the unit (`live/core/main/openbao-bootstrap`) sets it to
+  OpenBao's public route, `https://openbao.<domain>/` (the one the UI and OIDC
+  login use), so no port-forward is needed. To go through one instead (the route
+  itself is what is being debugged), pass
+  `-var vault_address=http://127.0.0.1:<local-port>/` after
+  `kubectl port-forward -n openbao openbao-0 <local-port>:8200`.
 
 ## Apply
 
-This root runs through Terragrunt (`live/README.md`): the backend, the state key
-are wired by the unit. `root_token` goes in a gitignored
-`live/core/main/openbao-bootstrap/local.auto.tfvars` or `TF_VAR_root_token`.
+Run it when a new cluster is bootstrapped. The unit wires the backend, the state
+key and the address; `root_token` is the one input left to you
+(`TF_VAR_root_token`, or a gitignored `local.auto.tfvars` for now).
 
 ```bash
-cd live/core/main/openbao-bootstrap
-terragrunt plan     # review first
-terragrunt apply
+export TF_VAR_root_token=...
+mise run openbao-bootstrap plan     # review first
+mise run openbao-bootstrap apply
 ```
 
 > Never `tofu apply`/`destroy` here without explicit approval — this is a
