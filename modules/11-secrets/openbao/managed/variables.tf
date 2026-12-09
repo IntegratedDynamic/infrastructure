@@ -22,14 +22,6 @@ variable "letsencrypt_staging" {
   description = "Use Let's Encrypt staging's root CA for OpenBao's own OIDC discovery call to sso.staging.scalepack.fr (vault_jwt_auth_backend.oidc), matching 10-cluster/scaleway's var.letsencrypt_staging when that root's gateway-config runs letsencrypt-staging instead of letsencrypt-prod."
 }
 
-# privateKey.pem is the GitHub App's private key, downloaded from GitHub —
-# external, not generatable.
-variable "secrets_sync_github_eso_private_key" {
-  description = "Full contents of kv/apps/secrets-sync/github/eso-github-app-private-key."
-  type        = map(string)
-  sensitive   = true
-}
-
 # 12-monitoring/grafana/managed's state, read for the claude-remote pods' Grafana
 # Viewer token (mcp_pods_token). Not secret: a bucket and a key.
 variable "grafana_managed_state_bucket" {
@@ -59,18 +51,6 @@ variable "grafana_managed_state_key" {
 # SCW_ACCESS_KEY/SCW_SECRET_KEY under repos.infrastructure.environments.scaleway
 # are NOT supplied here — main.tf merges those in from
 # data.terraform_remote_state.core instead.
-
-variable "secrets_sync_github" {
-  description = "GitHub secrets-sync content (kv/apps/secrets-sync/github/*), scoped by org/repo/repo+environment."
-  type = object({
-    global = optional(map(string), {})
-    repos = optional(map(object({
-      secrets      = optional(map(string), {})
-      environments = optional(map(map(string)), {})
-    })), {})
-  })
-  sensitive = true
-}
 
 # Mirrors 10-cluster/scaleway's var.domain -- this root hardcoded
 # auth.staging.scalepack.fr / openbao.staging.scalepack.fr directly in

@@ -12,14 +12,14 @@ variable "secrets" {
   default   = {}
 
   validation {
-    condition     = alltrue([for name, s in var.secrets : can(regex("^[A-Za-z0-9][A-Za-z0-9_.-]*$", name))])
-    error_message = "A secret name is a path segment: letters, digits, '_', '.', '-'."
+    condition     = alltrue([for name, s in var.secrets : can(regex("^[A-Za-z0-9][A-Za-z0-9_.-]*(/[A-Za-z0-9][A-Za-z0-9_.-]*)*$", name))])
+    error_message = "A secret name is a path (segments separated by '/'): letters, digits, '_', '.', '-'."
   }
 
   validation {
     # eso-generated is the object ESO generates in-cluster (CLAUDE.md "Internal vs
     # external secrets"); Terraform never declares it.
-    condition     = alltrue([for name, s in var.secrets : name != "eso-generated"])
+    condition     = alltrue([for name, s in var.secrets : !contains(split("/", name), "eso-generated")])
     error_message = "'eso-generated' is reserved for secrets ESO generates in the cluster."
   }
 

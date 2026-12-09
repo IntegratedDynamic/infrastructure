@@ -700,56 +700,16 @@ resource "vault_kv_secret_v2" "grafana_admin" {
   # admin user.
 }
 
-resource "vault_kv_secret_v2" "secrets_sync_github_eso_private_key" {
-  mount = vault_mount.kv.path
-  name  = "apps/secrets-sync/github/eso-github-app-private-key"
-
-  data_json = jsonencode(var.secrets_sync_github_eso_private_key)
-}
-
-# --- GitHub secrets-sync content, scoped explicitly by org/repo/repo+env
-# (see variable "secrets_sync_github") instead of one flat KV path string per
-# target — the repo/environment relationship is a map key here, not baked
-# into a path segment nobody's forced to keep in sync with the actual repo
-# name. Mirrors gitops's apps/secrets-sync/values.yaml `targets` shape.
-
-resource "vault_kv_secret_v2" "secrets_sync_github_global" {
-  mount = vault_mount.kv.path
-  name  = "apps/secrets-sync/github/global"
-
-  data_json = jsonencode(var.secrets_sync_github.global)
-}
-
-# One object per repo that has repo-wide (no environment) secrets.
-resource "vault_kv_secret_v2" "secrets_sync_github_repo" {
-  # for_each can't be derived from a sensitive value (Terraform can't tell
-  # the *keys* apart from the *values* it's tainting) — nonsensitive() here
-  # is scoped to just the repo names, never the actual secret content, which
-  # stays properly sensitive-tracked in data_json below.
-  for_each = nonsensitive({
-    for repo, cfg in var.secrets_sync_github.repos : repo => true
-    if length(cfg.secrets) > 0
-  })
-
-  mount = vault_mount.kv.path
-  name  = "apps/secrets-sync/github/${each.key}"
-
-  data_json = jsonencode(var.secrets_sync_github.repos[each.key].secrets)
-}
-
-# The only repo+environment target today. Written as a plain resource, not a
-# for_each over var.secrets_sync_github.repos.*.environments — there's one
-# member, and it needs a special-cased merge (SCW_ACCESS_KEY/SCW_SECRET_KEY
-# from infra's own 01-iam/workload/scaleway state).
-# A generic for_each here would just be a single case with a fake abstraction
-# wrapped around it. Revisit if/when a second repo+environment target with no
-# remote-state merge shows up.
+# --- GitHub secrets-sync: the infrastructure repo's `scaleway` environment gets the
+# Scaleway keys CI needs, from the core's outputs (SCW_ACCESS_KEY/SCW_SECRET_KEY
+# of github-ci, and the state identity of the cluster units). The values a human
+# supplies for secrets-sync (the GitHub App key, extra org/repo secrets) are in the
+# SOPS catalog, kv/apps/secrets-sync/github/* (openbao/secrets).
 resource "vault_kv_secret_v2" "secrets_sync_github_infrastructure_scaleway" {
   mount = vault_mount.kv.path
   name  = "apps/secrets-sync/github/infrastructure-scaleway"
 
   data_json = jsonencode(merge(
-    var.secrets_sync_github.repos["infrastructure"].environments["scaleway"],
     {
       # github-ci's own key (01-iam/bootstrap/scaleway) -- NOT
       # dns_scaleway.outputs.access_key/secret_key, which is
@@ -876,28 +836,6 @@ resource "vault_kv_secret_v2" "crossplane_scaleway_state_credentials" {
   data_json = jsonencode({
     SCW_ACCESS_KEY = data.terraform_remote_state.core.outputs.iam_workload.access_keys["crossplane-state"]
     SCW_SECRET_KEY = data.terraform_remote_state.core.outputs.iam_workload.secret_keys["crossplane-state"]
-  })
-}
-
-# apps/crossplane/openbao-managed-tfvars — a duplicate of the other required,
-# no-default variables this root's own `tofu apply` needs
-# (secrets_sync_github_eso_private_key, secrets_sync_github), so the in-cluster
-# Workspace's unattended apply is the exact same apply an admin would run, not a
-# narrower one. Deliberately a duplicate WRITE from the same var, in the same
-# apply, not a read-back of the "real" objects above — Terraform has no way to
-# read one resource's input back out of another resource's state, so this just
-# writes the same admin-supplied value to a second path directly from the var.
-# Keys are TF_VAR_*-prefixed and values JSON-encoded strings, not nested
-# objects, so the Workspace's env can take this whole object as is (ESO's
-# `dataFrom`) — no per-key templating step needed, and OpenTofu's CLI accepts a
-# JSON-encoded string for a map/object-typed variable either way.
-resource "vault_kv_secret_v2" "crossplane_openbao_managed_tfvars" {
-  mount = vault_mount.kv.path
-  name  = "apps/crossplane/openbao-managed-tfvars"
-
-  data_json = jsonencode({
-    TF_VAR_secrets_sync_github_eso_private_key = jsonencode(var.secrets_sync_github_eso_private_key)
-    TF_VAR_secrets_sync_github                 = jsonencode(var.secrets_sync_github)
   })
 }
 
