@@ -7,6 +7,7 @@ argocd = "3.3.6"
 kind = "0.33.0"
 terragrunt = "1.2.3"
 sops = "3.13"
+jq = "1.8"
 
 [env]
 # `terragrunt run --all apply|destroy` appends -auto-approve on its own. Across
@@ -37,6 +38,49 @@ dir = "live/core/main/openbao-secrets"
 env.AWS_ACCESS_KEY_ID = "{{exec(command='scw config get access-key')}}"
 env.AWS_SECRET_ACCESS_KEY = "{{exec(command='scw config get secret-key')}}"
 run = "terragrunt"
+
+# Add / update / remove an external secret in the SOPS catalog, without touching
+# YAML. The value comes from stdin (hidden prompt on a terminal, or a pipe /
+# redirect for a multi-line value such as a PEM key), so it is never in the shell
+# history or in `ps`. Then: mise run openbao-secrets plan|apply.
+#   mise run secret OPENROUTER_API_KEY kagent openrouter
+#   mise run secret SLACK_TOKEN argo-events,monitoring slack
+#   mise run secret private-key service-claude-remote credentials < key.pem
+[tasks.secret]
+description = "Add or update an external secret: mise run secret <field> <namespaces> <name>"
+usage = '''
+arg "<field>" help="Field name inside the secret, e.g. OPENROUTER_API_KEY"
+arg "<namespaces>" help="Consumer namespaces, comma-separated; the secret is written to kv/apps/<namespace>/<name> for each"
+arg "<name>" help="Secret name"
+'''
+shell = "bash -euo pipefail -c"
+run = '''
+f=live/core/main/openbao-secrets/secrets.sops.yaml
+field=${usage_field?}; name=${usage_name?}
+consumers=$(printf '%s' "${usage_namespaces?}" | jq -Rc 'split(",")')
+if [ -t 0 ]; then read -rs -p "Value of $field: " v; echo; else v=$(cat); fi
+# Decrypt -> edit -> re-encrypt through pipes and process substitutions only: no
+# plaintext on disk, and no secret in a command line (so none in `ps`).
+current() { if [ -f "$f" ]; then sops decrypt --output-type json "$f"; else echo '{}'; fi; }
+jq -n --slurpfile cur <(current) --rawfile v <(printf '%s' "$v") \
+  --arg n "$name" --arg fld "$field" --argjson c "$consumers" \
+  '$cur[0] | .[$n].consumers = $c | .[$n].data[$fld] = $v' \
+  | sops encrypt --filename-override "$f" --input-type json --output-type yaml /dev/stdin > "$f.new"
+mv "$f.new" "$f"
+echo "ok: $name.$field -> ${usage_namespaces}. Next: mise run openbao-secrets plan"
+'''
+
+[tasks.secret-rm]
+description = "Remove an external secret from the catalog: mise run secret-rm <name>"
+usage = 'arg "<name>" help="Secret name; its copy in every consumer namespace is deleted on the next apply"'
+shell = "bash -euo pipefail -c"
+run = '''
+f=live/core/main/openbao-secrets/secrets.sops.yaml
+sops decrypt --output-type json "$f" | jq --arg n "${usage_name?}" 'del(.[$n])' \
+  | sops encrypt --filename-override "$f" --input-type json --output-type yaml /dev/stdin > "$f.new"
+mv "$f.new" "$f"
+echo "ok. Next: mise run openbao-secrets plan"
+'''
 
 [tasks.staging]
 description = "Terragrunt on the staging cluster (paid), e.g. mise run staging apply"

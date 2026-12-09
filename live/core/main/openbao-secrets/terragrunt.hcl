@@ -1,7 +1,7 @@
 # The external secrets of the platform (a Slack token, a GitHub App key...): what
 # each one is and which namespaces read it. Second moment of OpenBao, the one you
 # play:
-#   sops live/core/main/openbao-secrets/secrets.sops.yaml   # add / edit
+#   mise run secret <FIELD> <namespaces> <name>   # add / edit
 #   mise run openbao-secrets apply
 # See modules/11-secrets/openbao/secrets/README.md.
 include "root" {
