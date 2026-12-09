@@ -235,29 +235,35 @@ tofu -chdir=modules/14-sso/managed providers lock -platform=darwin_arm64 -platfo
 
 ## Architecture
 
-Everything is under `modules/`, organized by **domain**: a numeric pseudo-ID
-roughly encoding apply order (gaps are deliberate), then the provider.
+Code is organized by **domain**: a numeric pseudo-ID roughly encoding apply
+order (gaps are deliberate), then the provider. The domain modules (`00`-`05` and
+the two shared `scaleway-*` ones) live in their own repo,
+[`IntegratedDynamic/infra-modules`](https://github.com/IntegratedDynamic/infra-modules)
+(same names, same layout; read from `?ref=main` for now). This repo keeps what
+composes and deploys them.
 
 ```
 modules/
-  core/                          # the core: composes the domains below (one state)
-  00-foundation/{aws,scaleway}   # AWS bucket + GitHub OIDC role; state buckets
-  01-iam/                        # bootstrap/{aws,scaleway} (CI), workload/scaleway
-  02-encryption/aws              # KMS key + IAM user for OpenBao auto-unseal
-  03-storage/scaleway            # tool buckets + their identities
-  05-dns/scaleway                # external-dns identity
+  core/                          # the core: composes the infra-modules domains (one state)
   10-cluster/                    # scaleway/ (+ bootstrap/: all that lives in
                                  #   Kubernetes), kind/, modules/, platform-apps/, files/
   11-secrets/openbao/            # bootstrap/ (own unit), managed/ (Crossplane)
   12-monitoring/grafana/managed  # Crossplane
   14-sso/managed                 # Crossplane (authentik)
   forgejo/managed                # Crossplane
+live/                            # Terragrunt, see live/README.md
+
+infra-modules (separate repo):
+  00-foundation/{aws,scaleway}   # AWS bucket + GitHub OIDC role; state buckets
+  01-iam/                        # bootstrap/{aws,scaleway} (CI), workload/scaleway
+  02-encryption/aws              # KMS key + IAM user for OpenBao auto-unseal
+  03-storage/scaleway            # tool buckets + their identities
+  05-dns/scaleway                # external-dns identity
   scaleway-machine-identity/     # shared
   scaleway-bucket-with-identity/ # shared
-live/                            # Terragrunt, see live/README.md
 ```
 
-Paths in the sections below are relative to `modules/`. The domain modules have no
+Paths in the sections below are relative to `modules/` (or to the root of `infra-modules` for the domains above). The domain modules have no
 provider block: `modules/core` (or the root itself) configures them. A domain that
 the cluster or OpenBao consumes is exposed as one output of `modules/core`.
 

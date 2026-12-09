@@ -82,7 +82,7 @@ remote_state {
     encrypt = true
 
     # Scaleway Object Storage as an S3-compatible store, see
-    # modules/00-foundation/scaleway/README.md.
+    # 00-foundation/scaleway/README.md in infra-modules.
     use_lockfile                = true
     use_path_style              = true
     skip_credentials_validation = true

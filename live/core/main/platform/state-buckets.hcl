@@ -1,4 +1,4 @@
-# One entry per Terraform state bucket (modules/00-foundation/scaleway).
+# One entry per Terraform state bucket (infra-modules: 00-foundation/scaleway).
 
 inputs = {
   state_buckets = {

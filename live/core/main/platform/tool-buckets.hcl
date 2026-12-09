@@ -1,4 +1,4 @@
-# Tool buckets of this core, each with its own identity (modules/03-storage/scaleway).
+# Tool buckets of this core, each with its own identity (infra-modules: 03-storage/scaleway).
 
 inputs = {
   # Lifecycle defaults are accepted for dev:
