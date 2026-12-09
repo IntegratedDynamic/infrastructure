@@ -6,8 +6,7 @@ terraform {
   # cluster fail on "organization not found" (2026-12-03). Now both die together
   # and a fresh cluster creates everything again.
   #
-  # Only Crossplane applies this root. The former state bucket
-  # (id-terraform-state-forgejo-managed) is no longer written.
+  # Only Crossplane applies this root.
   backend "kubernetes" {
     secret_suffix     = "forgejo-managed"
     namespace         = "crossplane-system"

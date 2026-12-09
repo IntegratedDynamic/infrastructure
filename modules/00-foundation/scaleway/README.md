@@ -39,18 +39,9 @@ get more than one entry.
 
 ## Status: migration complete (2026-08-19)
 
-This root's own state is self-hosted here too
-(`state_buckets["foundation_scaleway"]`) — bootstrapped the same one-time
-chicken-and-egg way `00-foundation/aws` was: created while its state still
-lived in the AWS bucket, then repointed at itself and migrated with
-`tofu init -migrate-state`.
-
 **Rehearsal result (2026-08-18): confirmed working.** The migration procedure
-was rehearsed end to end first against a throwaway root, `99-scratch/migration-test`
-(applied against the AWS bucket, repointed at this root's
-`state_buckets["scratch"]` bucket, moved with `tofu init -migrate-state`,
-verified, then destroyed and its directory deleted from the repo — its purpose
-was purely this rehearsal). Findings:
+was rehearsed end to end first against a throwaway root (since deleted, with its
+bucket), moved with `tofu init -migrate-state`. Findings:
 
 - **Locking works.** `backend "s3" { use_lockfile = true }` (conditional
   `If-None-Match` writes) succeeded on Scaleway Object Storage — both during
@@ -123,13 +114,6 @@ state reads) use the CLI profile set by `aws_profile` in their tfvars. No
 workflow applies them yet. The action runs Terragrunt units (`unit` input). The
 historical notes below describe the migration as it
 was done, with `-backend-config` and per-root `backend` blocks.
-
-**The rehearsal's bucket is intentionally still here.** `state_buckets["scratch"]`
-below, and the live `id-terraform-state-99-scratch-migration-test` bucket it
-provisions, are left in place on purpose — `prevent_destroy` included, not to
-be flipped off or worked around. Its cleanup is a manual admin action, on the
-admin's own timeline, once they're satisfied it's no longer needed. Do not
-remove the entry or the bucket without being explicitly asked to.
 
 ## Per-bucket identities (2026-08-19)
 
