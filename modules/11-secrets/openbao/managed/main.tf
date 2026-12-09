@@ -706,6 +706,27 @@ resource "vault_kv_secret_v2" "workspace_events_slack" {
   }
 }
 
+# OpenRouter API key for the kagent PoC (and, read-only, the opencode PoC). Issued by
+# OpenRouter, so it can't be generated: the value comes from
+# var.kagent_openrouter_api_key, set in the gitignored local.auto.tfvars of whoever
+# seeds it. The unattended Workspace applies this root WITHOUT it (placeholder
+# default) and must never revert the real key, hence ignore_changes. The key is
+# stored under OPENAI_API_KEY because kagent reads an OpenAI-compatible provider
+# (OpenRouter speaks that API). Push the real key with a local
+#   tofu apply -replace=vault_kv_secret_v2.kagent_openrouter
+resource "vault_kv_secret_v2" "kagent_openrouter" {
+  mount = vault_mount.kv.path
+  name  = "apps/kagent/openrouter"
+
+  data_json = jsonencode({
+    OPENAI_API_KEY = var.kagent_openrouter_api_key
+  })
+
+  lifecycle {
+    ignore_changes = [data_json]
+  }
+}
+
 # admin-password is arbitrary (previously openssl rand, per gitops commit
 # 97aec22) — Terraform generates and owns it outright, same as the Dex client
 # secrets above. admin-user stays a hardcoded literal, not a secret at all.
