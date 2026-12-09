@@ -31,7 +31,7 @@ provider "vault" {
 }
 
 variable "vault_address" {
-  description = "OpenBao's address. Defaults to the in-cluster Service (only reachable via a WireGuard tunnel or kubectl port-forward from outside the cluster — see managed/README.md's own vault_address variable for the same tradeoff, this root just has no -var-file convention of its own since it's applied by hand, rarely)."
+  description = "OpenBao's address. Defaults to the in-cluster Service (only reachable via kubectl port-forward from outside the cluster — see managed/README.md's own vault_address variable for the same tradeoff, this root just has no -var-file convention of its own since it's applied by hand, rarely)."
   type        = string
   default     = "http://openbao.openbao.svc:8200/"
 }

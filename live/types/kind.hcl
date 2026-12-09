@@ -30,9 +30,6 @@ inputs = {
   # infra#113: the whole platform-apps DAG this tier validates. Trimmed
   # relative to live/types/main.hcl's own
   # domains, and why:
-  #  - wireguard-apps: a real external WireGuard tunnel/peer config, no
-  #    orchestration-DAG content of its own -- nothing this tier would
-  #    validate by including it.
   #  - crossplane-apps: its own Workspaces apply REAL production Terraform
   #    (11-secrets/openbao/managed, 12-monitoring/grafana/managed) against
   #    this repo's REAL Scaleway-hosted state -- categorically out of scope

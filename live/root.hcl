@@ -19,7 +19,6 @@ terraform {
 
   # Never copy local secrets or state into the cache.
   exclude_from_copy = [
-    "**/generated", "**/generated/**", # WireGuard private keys
     "**/*.conf",
     "**/*.auto.tfvars",
     "**/*.tfstate*",

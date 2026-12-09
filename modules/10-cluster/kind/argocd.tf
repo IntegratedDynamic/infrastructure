@@ -12,7 +12,7 @@
 # for the platform-wide DAG this wiring encodes.
 #
 # See live/types/kind.hcl for what's trimmed relative to
-# the Scaleway DAG (wireguard-apps/crossplane-apps/monitoring-apps, no
+# the Scaleway DAG (crossplane-apps/monitoring-apps, no
 # `bootstrap` Application) and why.
 
 module "argocd_base_values" {

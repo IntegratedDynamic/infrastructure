@@ -19,7 +19,7 @@ found these waves among the slowest in a full bootstrap
 1-2min gap on top even when the healthcheck poll itself was fast.
 Networking was added to the scope a day later (same issue, see infra#84's
 comment thread) for the same reason: it's platform-level infra, same as
-the first three, and overlaps this repo's own `04-vpn` domain already.
+the first three.
 
 This chart, plus `argocd.tf`'s `argocd_platform_apps` helm_release and
 `wait_platform_apps_healthy` null_resource, extracts those four domains
@@ -498,7 +498,7 @@ authoritative one; this is kept for the shape this build on):
 | **1 — Restore, Velero-gated** | `module.wait_backups_healthy` | `restore-apps`: `cert-restore`, `grafana-restore` (own CRDs too — `backups-apps`'s `velero`) |
 | **1 — Backups, self-managed CRDs** | none | `backups-apps`: `velero` |
 | **2 — Uniform secrets data** | `module.wait_secrets_healthy` | `eso-data-apps` (unchanged — every `ExternalSecret` platform-wide, `secrets-sync`'s own `ClusterSecretStore`/`PushSecret` staying in Tier 1 as the one documented chicken-and-egg exception) |
-| **1-soft** (secret-only, no CRD) | soft `depends_on = [eso_data_apps]` | `wireguard-apps`, `dex-apps`, `argocd-config-apps` |
+| **1-soft** (secret-only, no CRD) | soft `depends_on = [eso_data_apps]` | `dex-apps`, `argocd-config-apps` |
 | **1-soft + restore** | soft `eso_data_apps` + `module.wait_restore_healthy` | `grafana-apps` (own PVC restore) |
 | **3 — CRD-resource, multi-gate** | `module.wait_networking_controllers_healthy` (hard) + soft `eso_data_apps` + `module.wait_restore_healthy` (own TLS-secret restore) | `networking-resources-apps`: `gateway-config`, `external-dns` |
 | **4 — Gateway routes** | `module.wait_networking_resources_healthy` + soft `eso_data_apps` | `gateways-apps`: `dex-gateway`, `grafana-gateway`, `argocd-config-gateway`, `argo-workflows-gateway`, `openbao-gateway` |
@@ -573,7 +573,7 @@ webhook-serving readiness.
 | **0 — Secrets** | none (own waves 0→1→2) | `secrets-apps`: w0 `openbao`, `openbao-init`, `external-secrets` → w1 `secrets-sync` → w2 every `*-secret` `ExternalSecret` |
 | **0 — Backups** | none (own waves 0→1) | `backups-apps`: w0 `velero` → w1 `cert-restore`, `grafana-restore` |
 | **0 — Monitoring / Net-controllers** | `module.wait_crds_healthy` | `monitoring-apps`, `networking-controllers-apps` |
-| **1 — Secret-only (soft)** | soft `depends_on = [secrets_apps]` | `wireguard-apps`, `dex-apps`, `argocd-config-apps` |
+| **1 — Secret-only (soft)** | soft `depends_on = [secrets_apps]` | `dex-apps`, `argocd-config-apps` |
 | **1 — Grafana** | soft `secrets_apps` + `module.wait_backups_healthy` (own PVC restore) | `grafana-apps` |
 | **1 — Net-resources + gateways** | `module.wait_networking_controllers_healthy` + `module.wait_secrets_healthy` + `module.wait_backups_healthy` (all hard) | `networking-resources-apps`: w0 `gateway-config`, `external-dns` → w1 every `*-gateway` HTTPRoute (`dex`/`grafana`/`argocd-config`/`argo-workflows`/`openbao`) |
 | **2-chain** (unchanged) | `wait_dex_healthy` → `argo-workflows-apps`; `wait_argo_workflows_and_grafana_healthy` → `terraform-apply-apps` | unchanged |

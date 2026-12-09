@@ -150,9 +150,7 @@ variable "grafana_managed_state_key" {
 #
 # SCW_ACCESS_KEY/SCW_SECRET_KEY under repos.infrastructure.environments.scaleway
 # are NOT supplied here — main.tf merges those in from
-# data.terraform_remote_state.core instead. WireGuard's keys are the
-# same story: read straight from data.terraform_remote_state.core, no
-# variable needed.
+# data.terraform_remote_state.core instead.
 
 variable "secrets_sync_github" {
   description = "GitHub secrets-sync content (kv/apps/secrets-sync/github/*), scoped by org/repo/repo+environment."

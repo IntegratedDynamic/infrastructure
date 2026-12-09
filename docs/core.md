@@ -33,5 +33,5 @@ cloud side is a Terragrunt core under `live/core/<core>/` (see
 |---|---|---|
 | Monitoring | The cluster runs without it; you only lose visibility. | kube-prometheus-stack, Loki, Tempo, Alloy, Grafana (`monitoring-apps`, `12-monitoring`) |
 | Human access (SSO) | Workloads run without it; only human logins to the UIs are lost. | authentik (`14-sso`) |
-| Private network access | Remote access for people and CI debugging; the cluster does not depend on it. | headscale, WireGuard (`04-vpn`) |
+| Private network access | Remote access for people and CI debugging; the cluster does not depend on it. | headscale |
 | Event-driven autoscaling | Deployments run at their own replica count without it. | KEDA |

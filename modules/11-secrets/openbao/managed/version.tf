@@ -138,10 +138,8 @@ provider "vault" {
   # Defaults to the same internal Service address in-cluster
   # workloads use (http://openbao.openbao.svc:8200, matches
   # services/platform/openbao/init's baoAddr) — since infrastructure#81,
-  # reachable here too through the WireGuard tunnel's internal-cluster DNS +
-  # proxy-dynamic sidecar (04-vpn/wireguard-site-to-site/README.md's
-  # "Internal cluster DNS" section) instead of the public route. Bring the tunnel up
-  # first (`wg-quick up <peer_conf_paths output>`).
+  # reachable from outside the cluster through `kubectl port-forward` (or
+  # the Tailscale network, see headscale) instead of the public route.
   #
   # Overridden via -var for the other real execution context this root runs
   # in: the in-cluster Crossplane Workspace (gitops repo
