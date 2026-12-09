@@ -5,7 +5,7 @@
 # for this root — gitops repo services/platform/crossplane) that runs it on
 # its own poll interval from inside the cluster, where there's no scw CLI
 # and no local config — only SCW_ACCESS_KEY/SCW_SECRET_KEY landed as env
-# vars from the apps/argo-workflows/scaleway-state-credentials KV object
+# vars from the apps/crossplane/scaleway-state-credentials KV object
 # below. Env vars win when set; falling back to `scw config get` keeps the
 # admin path exactly as it was.
 #
@@ -1033,12 +1033,10 @@ removed {
 # (01-iam/workload/scaleway's "crossplane-state"), not one of
 # 00-foundation/scaleway's state-bucket identities reused — this credential
 # leaves the admin's own machine and lands on the cluster, unlike every other
-# cross-root read on this page. The path still says argo-workflows, for which
-# it was first written: gitops reads it, and this root may not delete under
-# kv/apps/, so moving it is a change of its own.
-resource "vault_kv_secret_v2" "argo_workflows_scaleway_state_credentials" {
+# cross-root read on this page.
+resource "vault_kv_secret_v2" "crossplane_scaleway_state_credentials" {
   mount = vault_mount.kv.path
-  name  = "apps/argo-workflows/scaleway-state-credentials"
+  name  = "apps/crossplane/scaleway-state-credentials"
 
   data_json = jsonencode({
     SCW_ACCESS_KEY = data.terraform_remote_state.core.outputs.iam_workload.access_keys["crossplane-state"]
@@ -1046,28 +1044,47 @@ resource "vault_kv_secret_v2" "argo_workflows_scaleway_state_credentials" {
   })
 }
 
-# apps/argo-workflows/openbao-managed-tfvars — a duplicate of the
-# other required, no-default variables this root's own `terraform apply`
-# needs (secrets_sync_github_eso_private_key, secrets_sync_github), so the CronWorkflow's unattended apply is the exact
-# same apply an admin would run, not a narrower one. Deliberately a
-# duplicate WRITE from the same var, in the same apply, not a read-back of
-# the "real" objects above — Terraform has no way to read one resource's
-# input back out of another resource's state, so this just writes the same
-# admin-supplied value to a second path directly from the var. Keys are
-# TF_VAR_*-prefixed and
-# values JSON-encoded strings, not nested objects, so the gitops repo's
-# shared terraform-apply WorkflowTemplate can just `envFrom: secretRef` this
-# whole object straight into the container's environment (only this root's
-# CronWorkflow instance references it — the others' extra-secret-name
-# points at nothing, see that WorkflowTemplate's optional envFrom) — no
-# per-key templating step needed, and Terraform's CLI accepts a
+# apps/crossplane/openbao-managed-tfvars — a duplicate of the other required,
+# no-default variables this root's own `tofu apply` needs
+# (secrets_sync_github_eso_private_key, secrets_sync_github), so the in-cluster
+# Workspace's unattended apply is the exact same apply an admin would run, not a
+# narrower one. Deliberately a duplicate WRITE from the same var, in the same
+# apply, not a read-back of the "real" objects above — Terraform has no way to
+# read one resource's input back out of another resource's state, so this just
+# writes the same admin-supplied value to a second path directly from the var.
+# Keys are TF_VAR_*-prefixed and values JSON-encoded strings, not nested
+# objects, so the Workspace's env can take this whole object as is (ESO's
+# `dataFrom`) — no per-key templating step needed, and OpenTofu's CLI accepts a
 # JSON-encoded string for a map/object-typed variable either way.
-resource "vault_kv_secret_v2" "argo_workflows_openbao_managed_tfvars" {
+resource "vault_kv_secret_v2" "crossplane_openbao_managed_tfvars" {
   mount = vault_mount.kv.path
-  name  = "apps/argo-workflows/openbao-managed-tfvars"
+  name  = "apps/crossplane/openbao-managed-tfvars"
 
   data_json = jsonencode({
     TF_VAR_secrets_sync_github_eso_private_key = jsonencode(var.secrets_sync_github_eso_private_key)
     TF_VAR_secrets_sync_github                 = jsonencode(var.secrets_sync_github)
   })
+}
+
+# The two objects above used to live under kv/apps/argo-workflows/ (named for the
+# Argo Workflows CronWorkflow that first read them). Terraform must NOT delete
+# the old ones (same 403 as dex above: no `delete` on kv/data/apps/*):
+# `destroy = false` drops them from state. Once gitops reads the new paths, an
+# admin removes them by hand:
+#   bao kv metadata delete kv/apps/argo-workflows/scaleway-state-credentials
+#   bao kv metadata delete kv/apps/argo-workflows/openbao-managed-tfvars
+removed {
+  from = vault_kv_secret_v2.argo_workflows_scaleway_state_credentials
+
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = vault_kv_secret_v2.argo_workflows_openbao_managed_tfvars
+
+  lifecycle {
+    destroy = false
+  }
 }

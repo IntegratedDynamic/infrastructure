@@ -94,21 +94,18 @@ output), so `data_json` costs nothing extra and buys real drift detection:
   sharing OpenBao's bucket broke its own `s3cmd`-based retention cleanup
   (confirmed live 2026-07-28), so Velero gets `scaleway_object_bucket.velero`
   + `scaleway_iam_application.velero` of its own.
-- `argo_workflows_scaleway_state_credentials`
-  (`apps/argo-workflows/scaleway-state-credentials`) — `SCW_ACCESS_KEY`/
+- `crossplane_scaleway_state_credentials`
+  (`apps/crossplane/scaleway-state-credentials`) — `SCW_ACCESS_KEY`/
   `SCW_SECRET_KEY` for the in-cluster reconcile of this root (Crossplane's
   `opentofu.upbound.io/Workspace` `openbao-managed`, gitops repo's
-  `services/platform/crossplane` — issue #101, replacing the Argo Workflows
-  CronWorkflow this KV path was named for). A dedicated workload identity
+  `services/platform/crossplane` — issue #101). A dedicated workload identity
   (`01-iam/workload/scaleway`'s `crossplane-state`,
   `data.terraform_remote_state.iam_workload_scaleway`), not a reused state-bucket
   identity — this credential is landed on the cluster, unlike every other
   cross-root read in this file, so it gets its own identity like any other
-  in-cluster workload. (The `argo-workflows/` path prefix is kept for
-  continuity — the KV object and its scoped identity didn't change, only
-  which pod reads it.)
-- `argo_workflows_openbao_managed_tfvars`
-  (`apps/argo-workflows/openbao-managed-tfvars`) — a duplicate, JSON-encoded
+  in-cluster workload.
+- `crossplane_openbao_managed_tfvars`
+  (`apps/crossplane/openbao-managed-tfvars`) — a duplicate, JSON-encoded
   copy of `var.secrets_sync_github_eso_private_key` /
   `var.secrets_sync_github`, so
   the in-cluster reconcile's own unattended `tofu apply` of THIS root can
@@ -228,8 +225,7 @@ tofu -chdir=11-secrets/openbao/managed apply
 >
 > In-cluster this root is reconciled continuously by Crossplane
 > (`opentofu.upbound.io/Workspace` `openbao-managed`, gitops repo's
-> `services/platform/crossplane` — issue #101, replacing the Argo Workflows
-> CronWorkflow). `deletionPolicy: Orphan` + `managementPolicies` without
+> `services/platform/crossplane` — issue #101). `deletionPolicy: Orphan` + `managementPolicies` without
 > `Delete` mean Crossplane only ever creates/updates, never `tofu destroy`
 > — matching the `terraform` AppRole already having no `delete`.
 >
