@@ -61,6 +61,15 @@ applications = {
     section     = "Platform"
   }
 
+  # kagent's UI (kagent.<domain>). It has no login of its own and can drive every
+  # agent (and what they are allowed to do on the cluster), so platform-admins ONLY.
+  kagent = {
+    name        = "kagent (web)"
+    host_prefix = "kagent"
+    groups      = ["platform-admins"]
+    section     = "Platform"
+  }
+
   # Firefly III (personal finances, the homelab-apps repo). platform-admins ONLY,
   # on purpose: Firefly signs the user in from the e-mail authentik sends
   # (remote_user_guard, no validation of its own) and creates an account for any
