@@ -61,10 +61,10 @@ inputs = {
   # red when its gitops pin to epic/kind-ci-fast-tier (which predates cold-start)
   # was dropped, so nothing showed it earlier. Same domain as the staging one.
   #
-  # dex-apps / argocd-config-apps / grafana-apps / argo-workflows-apps ARE
+  # dex-apps / argocd-config-apps / grafana-apps ARE
   # kept -- see main.tf's own header comment for why OpenBao here restores a
   # REAL production snapshot instead of a fresh throwaway instance: it's
-  # what makes these four domains' ExternalSecrets resolve to real values
+  # what makes these domains' ExternalSecrets resolve to real values
   # instead of staying permanently unsynced, so this tier can actually
   # validate them.
   #

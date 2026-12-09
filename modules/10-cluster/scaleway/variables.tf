@@ -100,7 +100,7 @@ variable "update_kubeconfig" {
 # intermediate, is the one safe to pin long-term) into every component that
 # makes real server-side HTTPS calls to the public https://auth.staging.scalepack.fr
 # for OIDC (ArgoCD, Grafana, OpenBao -- confirmed via each one's actual
-# config; argo-workflows and Dex itself confirmed NOT to need this, see
+# config; Dex itself confirmed NOT to need this, see
 # argocd.tf's own comments). Exists because staging has a vastly higher
 # rate limit than production's real "5 duplicate certs per exact identifier
 # set per 168h" -- confirmed live (2026-08-27) that a burst of same-week

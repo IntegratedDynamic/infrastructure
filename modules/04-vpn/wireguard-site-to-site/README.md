@@ -139,7 +139,7 @@ answers any hostname under the `svc` or `cluster.local` suffixes with its
 own tunnel address, instead of one hostname hardcoded per target — so a
 peer resolves any internal Service name generically (both the full
 `<name>.<namespace>.svc.cluster.local` form and the short
-`<name>.<namespace>.svc` form Argo Workflows already uses in-cluster).
+`<name>.<namespace>.svc` short form).
 `*.scalepack.fr` split-DNS and the `proxy-gateway` sidecar it fed (SNI
 passthrough to Envoy Gateway, for OIDC-gated web UIs) were removed
 2026-08-24 (infrastructure#81) — this domain is for machine credentials

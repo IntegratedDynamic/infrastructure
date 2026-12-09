@@ -17,7 +17,7 @@
 # credentials either.
 #
 # Wave 1's `*-gateway` HTTPRoute charts are unchanged from production --
-# dex-apps/grafana-apps/argocd-config-apps/argo-workflows-apps are all kept
+# dex-apps/grafana-apps/argocd-config-apps are all kept
 # in this tier (10-cluster/kind/argocd.tf's own header comment), so there's
 # a real product on the other end of each one. openbao-gateway kept too,
 # for the same reason as production (openbao itself is always in this

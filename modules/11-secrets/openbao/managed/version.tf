@@ -135,8 +135,8 @@ variable "vault_kubernetes_role" {
 # relying on the env var is a trap (confirmed live, see git history for the
 # incident this came from).
 provider "vault" {
-  # Defaults to the same internal Service address Argo Workflows already
-  # uses in-cluster (http://openbao.openbao.svc:8200, matches
+  # Defaults to the same internal Service address in-cluster
+  # workloads use (http://openbao.openbao.svc:8200, matches
   # services/platform/openbao/init's baoAddr) — since infrastructure#81,
   # reachable here too through the WireGuard tunnel's internal-cluster DNS +
   # proxy-dynamic sidecar (04-vpn/wireguard-site-to-site/README.md's
