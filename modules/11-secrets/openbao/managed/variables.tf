@@ -48,7 +48,7 @@ variable "slack_event_bot_token" {
 # (placeholder default, gitignored local.auto.tfvars of whoever seeds it, the
 # unattended Workspace never reverts it).
 variable "kagent_openrouter_api_key" {
-  description = "OpenRouter API key written to kv/apps/kagent/openrouter (key OPENAI_API_KEY)."
+  description = "OpenRouter API key written to kv/apps/kagent/openrouter (key OPENROUTER_API_KEY)."
   type        = string
   sensitive   = true
   default     = "REPLACE_ME"
