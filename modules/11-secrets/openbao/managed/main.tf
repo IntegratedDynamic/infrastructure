@@ -587,57 +587,6 @@ resource "vault_kv_secret_v2" "crossview_credentials" {
   })
 }
 
-# authentik's GitHub login source credentials (kv/apps/authentik/credentials):
-# EXTERNAL secrets -- issued by GitHub, nothing can generate them -- so, unlike
-# authentik's internal random secrets below, they are Terraform-owned. Values
-# come from var.authentik_github_client_id/_secret (gitignored
-# local.auto.tfvars of whoever applies by hand); the unattended Workspace
-# applies this root with the placeholders, so later changes are ignored, same
-# as workspace_events_slack. Push real values with:
-#   tofu apply -replace=vault_kv_secret_v2.authentik_github
-resource "vault_kv_secret_v2" "authentik_github" {
-  mount = vault_mount.kv.path
-  name  = "apps/authentik/credentials"
-
-  data_json = jsonencode({
-    "github-client-id"     = var.authentik_github_client_id
-    "github-client-secret" = var.authentik_github_client_secret
-  })
-
-  lifecycle {
-    ignore_changes = [data_json]
-  }
-}
-
-# GitHub App credentials of the claude-remote pods (kv/apps/service-claude-remote/
-# credentials), EXTERNAL: values come from var.service_claude_remote_github_app
-# (see variables.tf). The ESO ExternalSecret of service-claude-remote reads them
-# from the pod's namespace. Push real values with:
-#   tofu apply -replace=vault_kv_secret_v2.service_claude_remote_credentials
-resource "vault_kv_secret_v2" "service_claude_remote_credentials" {
-  mount = vault_mount.kv.path
-  name  = "apps/service-claude-remote/credentials"
-
-  data_json = jsonencode(var.service_claude_remote_github_app)
-
-  lifecycle {
-    ignore_changes = [data_json]
-  }
-}
-
-# GitHub App credentials of the claude-worker Jobs (kv/apps/service-claude-worker/credentials),
-# EXTERNAL: values come from var.service_claude_worker_github_app (see variables.tf).
-resource "vault_kv_secret_v2" "service_claude_worker_credentials" {
-  mount = vault_mount.kv.path
-  name  = "apps/service-claude-worker/credentials"
-
-  data_json = jsonencode(var.service_claude_worker_github_app)
-
-  lifecycle {
-    ignore_changes = [data_json]
-  }
-}
-
 # Shared secret of the GitHub webhook of service-claude-worker (kv/apps/service-claude-worker/webhook),
 # INTERNAL: generated here, never shown. The Argo Events EventSource verifies
 # GitHub's X-Hub-Signature-256 with it. Set the same value in the GitHub webhook
@@ -725,49 +674,6 @@ resource "vault_kv_secret_v2" "workspace_webhook" {
   })
 }
 
-# Slack bot token (xoxb-..., scope chat:write) for the workspace-events Sensor's
-# Slack notification on a push. Issued by Slack, so it can't be generated: the
-# value comes from var.slack_event_bot_token, set in the gitignored
-# local.auto.tfvars of whoever applies this root by hand. The unattended Crossplane
-# Workspace applies the same root WITHOUT it (placeholder default), and its
-# reconciles -- now triggered by every push -- must never revert the real token:
-# hence ignore_changes. A fresh cluster gets the path with the placeholder; push
-# the real token with a local
-#   tofu apply -replace=vault_kv_secret_v2.workspace_events_slack
-resource "vault_kv_secret_v2" "workspace_events_slack" {
-  mount = vault_mount.kv.path
-  name  = "apps/workspace-events/slack"
-
-  data_json = jsonencode({
-    token = var.slack_event_bot_token
-  })
-
-  lifecycle {
-    ignore_changes = [data_json]
-  }
-}
-
-# OpenRouter API key for the kagent PoC (and, read-only, the opencode PoC). Issued by
-# OpenRouter, so it can't be generated: the value comes from
-# var.kagent_openrouter_api_key, set in the gitignored local.auto.tfvars of whoever
-# seeds it. The unattended Workspace applies this root WITHOUT it (placeholder
-# default) and must never revert the real key, hence ignore_changes. The key is
-# stored as OPENROUTER_API_KEY; kagent reaches it through its OpenAI-compatible provider
-# (OpenRouter speaks that API). Push the real key with a local
-#   tofu apply -replace=vault_kv_secret_v2.kagent_openrouter
-resource "vault_kv_secret_v2" "kagent_openrouter" {
-  mount = vault_mount.kv.path
-  name  = "apps/kagent/openrouter"
-
-  data_json = jsonencode({
-    OPENROUTER_API_KEY = var.kagent_openrouter_api_key
-  })
-
-  lifecycle {
-    ignore_changes = [data_json]
-  }
-}
-
 # admin-password is arbitrary (previously openssl rand, per gitops commit
 # 97aec22) — Terraform generates and owns it outright, same as the Dex client
 # secrets above. admin-user stays a hardcoded literal, not a secret at all.
@@ -792,19 +698,6 @@ resource "vault_kv_secret_v2" "grafana_admin" {
   # it only applies GF_SECURITY_ADMIN_PASSWORD at admin-user creation
   # (fresh/ephemeral DB), not on every boot against an already-existing
   # admin user.
-}
-
-# SCW_ACCESS_KEY/SCW_SECRET_KEY sourced straight from infra's own IAM root
-# (01-iam/workload/scaleway) instead of a hand-copied variable — closes the "seed
-# pending, no automated push yet" gap that root's own outputs.tf flags.
-resource "vault_kv_secret_v2" "external_dns_scaleway_dns_credentials" {
-  mount = vault_mount.kv.path
-  name  = "apps/external-dns/scaleway-dns-credentials"
-
-  data_json = jsonencode({
-    SCW_ACCESS_KEY = data.terraform_remote_state.core.outputs.dns.access_key
-    SCW_SECRET_KEY = data.terraform_remote_state.core.outputs.dns.secret_key
-  })
 }
 
 resource "vault_kv_secret_v2" "secrets_sync_github_eso_private_key" {
