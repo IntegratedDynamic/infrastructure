@@ -9,7 +9,7 @@ description: >
   from the unit's path (see live/README.md).
 
   Backend auth has two modes (`state-backend` input), because this repo's roots
-  are split across two remote-state homes (see modules/00-foundation/scaleway/README.md):
+  are split across two remote-state homes (see 00-foundation/scaleway/README.md in infra-modules):
     - "aws"      (default): assume an AWS IAM role via OIDC (`aws-role-arn`).
                  For a root whose state still lives in the 00-foundation/aws
                  bucket, or that also carries a real `provider "aws"` block for

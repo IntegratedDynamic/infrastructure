@@ -1,4 +1,4 @@
-# Scoped workload identities (modules/01-iam/workload/scaleway).
+# Scoped workload identities (infra-modules: 01-iam/workload/scaleway).
 
 inputs = {
   identities = {
