@@ -219,6 +219,30 @@ resource "vault_jwt_auth_backend_role" "terraform_cli" {
   token_ttl      = 3600
 }
 
+# The human that edits the external-secrets catalog
+# (11-secrets/openbao/secrets, applied from a laptop through Terragrunt): its
+# OWN role rather than `terraform-cli`, whose policy cannot delete a secret,
+# and rather than `admin`, which is everything. Same authentik client and group.
+resource "vault_jwt_auth_backend_role" "secrets_writer" {
+  backend   = vault_jwt_auth_backend.oidc.path
+  role_name = "secrets-writer"
+  role_type = "oidc"
+
+  user_claim        = "email"
+  groups_claim      = "groups"
+  oidc_scopes       = ["profile", "email"]
+  bound_claims_type = "string"
+  bound_claims = {
+    groups = "platform-admins"
+  }
+  allowed_redirect_uris = [
+    "http://localhost:8250/oidc/callback",
+  ]
+
+  token_policies = [vault_policy.secrets_writer.name]
+  token_ttl      = 3600
+}
+
 # --- Policies ---
 
 # The claude-remote GitHub App credentials are readable ONLY by the
@@ -379,6 +403,23 @@ resource "vault_policy" "eso_generate" {
     }
     path "kv/metadata/apps/+/eso-generated" {
       capabilities = ["read", "list", "create", "update"]
+    }
+  EOT
+}
+
+# Content of kv/apps/*, nothing else: no mounts, no auth, no policies. `delete`
+# is here on purpose (it is how removing a consumer cuts its access) and on the
+# metadata path too, since that is what destroying every version of a KV v2
+# secret calls. Not `sudo`.
+resource "vault_policy" "secrets_writer" {
+  name = "secrets-writer"
+
+  policy = <<-EOT
+    path "kv/data/apps/*" {
+      capabilities = ["create", "read", "update", "delete", "list"]
+    }
+    path "kv/metadata/apps/*" {
+      capabilities = ["create", "read", "update", "delete", "list"]
     }
   EOT
 }
