@@ -17,17 +17,30 @@ terraform {
 
 # A human, logged in through authentik (the browser opens on apply), with the
 # narrow `secrets-writer` role (11-secrets/openbao/managed): read/write on
-# kv/apps/* and nothing else. No root token, nothing stored.
+# kv/apps/* and nothing else. No root token, nothing stored. Or a token that
+# human already holds (`bao login -method=oidc`, then
+# TF_VAR_vault_token=$(cat ~/.vault-token)): the browser step is skipped.
 #
 # skip_child_token: the role does not (and need not) have auth/token/create.
 provider "vault" {
   address          = var.vault_address
+  token            = var.vault_token
   skip_child_token = true
 
-  auth_login_oidc {
-    role  = var.vault_oidc_role
-    mount = "oidc"
+  dynamic "auth_login_oidc" {
+    for_each = var.vault_token == null ? [1] : []
+    content {
+      role  = var.vault_oidc_role
+      mount = "oidc"
+    }
   }
+}
+
+variable "vault_token" {
+  description = "A token already obtained by the person applying. Null: log in through OIDC (a browser tab opens)."
+  type        = string
+  default     = null
+  sensitive   = true
 }
 
 variable "vault_address" {
