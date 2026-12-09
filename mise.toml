@@ -30,13 +30,6 @@ env.AWS_ACCESS_KEY_ID = "{{exec(command='scw config get access-key')}}"
 env.AWS_SECRET_ACCESS_KEY = "{{exec(command='scw config get secret-key')}}"
 run = "terragrunt"
 
-[tasks.openbao-bootstrap]
-description = "Terragrunt on OpenBao's bootstrap root (new cluster), e.g. mise run openbao-bootstrap plan"
-dir = "live/core/main/openbao-bootstrap"
-env.AWS_ACCESS_KEY_ID = "{{exec(command='scw config get access-key')}}"
-env.AWS_SECRET_ACCESS_KEY = "{{exec(command='scw config get secret-key')}}"
-run = "terragrunt"
-
 [tasks.staging]
 description = "Terragrunt on the staging cluster (paid), e.g. mise run staging apply"
 dir = "live/clusters/staging"
