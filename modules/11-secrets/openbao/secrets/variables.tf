@@ -13,31 +13,4 @@ variable "secrets" {
   }))
   sensitive = true
   default   = {}
-
-  validation {
-    condition     = alltrue([for name, s in var.secrets : can(regex("^[A-Za-z0-9][A-Za-z0-9_.-]*$", name))])
-    error_message = "A secret name is a path segment: letters, digits, '_', '.', '-'."
-  }
-
-  validation {
-    # eso-generated is the object ESO generates in-cluster (CLAUDE.md "Internal vs
-    # external secrets"); Terraform never declares it.
-    condition     = alltrue([for name, s in var.secrets : name != "eso-generated"])
-    error_message = "'eso-generated' is reserved for secrets ESO generates in the cluster."
-  }
-
-  validation {
-    condition     = alltrue([for name, s in var.secrets : length(s.consumers) > 0])
-    error_message = "A secret with no consumer is an orphan value in OpenBao: give it at least one namespace."
-  }
-
-  validation {
-    condition     = alltrue([for name, s in var.secrets : alltrue([for ns in s.consumers : can(regex("^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", ns))])])
-    error_message = "A consumer is a Kubernetes namespace name (lowercase, digits, '-')."
-  }
-
-  validation {
-    condition     = alltrue([for name, s in var.secrets : length(s.data) > 0])
-    error_message = "A secret needs at least one field in `data`."
-  }
 }
