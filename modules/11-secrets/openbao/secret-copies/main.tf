@@ -29,5 +29,6 @@ resource "vault_kv_secret_v2" "copy" {
   mount = var.mount
   name  = "apps/${each.key}"
 
-  data_json = jsonencode(var.secrets[element(split("/", each.key), 1)].data)
+  # key = "<namespace>/<name>", and the name may itself hold slashes.
+  data_json = jsonencode(var.secrets[join("/", slice(split("/", each.key), 1, length(split("/", each.key))))].data)
 }

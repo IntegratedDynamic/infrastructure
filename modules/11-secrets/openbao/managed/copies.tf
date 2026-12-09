@@ -119,3 +119,37 @@ removed {
     destroy = false
   }
 }
+
+# secrets-sync: the GitHub App key and the extra secrets it pushes to GitHub are
+# human-supplied and live in the SOPS catalog (github/eso-github-app-private-key,
+# github/global, github/infrastructure). The tfvars object that delivered them to
+# this Workspace has nothing left to carry. infrastructure-scaleway stays here
+# (the core's Scaleway keys) without the human TEST_SCALEWAY it used to merge.
+
+removed {
+  from = vault_kv_secret_v2.secrets_sync_github_eso_private_key
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = vault_kv_secret_v2.secrets_sync_github_global
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = vault_kv_secret_v2.secrets_sync_github_repo
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = vault_kv_secret_v2.crossplane_openbao_managed_tfvars
+  lifecycle {
+    destroy = false
+  }
+}
