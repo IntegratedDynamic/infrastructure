@@ -43,6 +43,17 @@ variable "slack_event_bot_token" {
   default     = "REPLACE_ME"
 }
 
+# OpenRouter API key for the kagent PoC (kv/apps/kagent/openrouter). Issued by
+# OpenRouter, so not generatable: same lifecycle as slack_event_bot_token above
+# (placeholder default, gitignored local.auto.tfvars of whoever seeds it, the
+# unattended Workspace never reverts it).
+variable "kagent_openrouter_api_key" {
+  description = "OpenRouter API key written to kv/apps/kagent/openrouter (key OPENAI_API_KEY)."
+  type        = string
+  sensitive   = true
+  default     = "REPLACE_ME"
+}
+
 # GitHub OAuth App behind authentik's "GitHub" login source (infra issue #135):
 # EXTERNAL secrets (issued by GitHub, not generatable), so they live in
 # kv/apps/authentik/credentials and are Terraform-owned, unlike authentik's
