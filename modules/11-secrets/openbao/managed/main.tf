@@ -711,7 +711,7 @@ resource "vault_kv_secret_v2" "workspace_events_slack" {
 # var.kagent_openrouter_api_key, set in the gitignored local.auto.tfvars of whoever
 # seeds it. The unattended Workspace applies this root WITHOUT it (placeholder
 # default) and must never revert the real key, hence ignore_changes. The key is
-# stored under OPENAI_API_KEY because kagent reads an OpenAI-compatible provider
+# stored as OPENROUTER_API_KEY; kagent reaches it through its OpenAI-compatible provider
 # (OpenRouter speaks that API). Push the real key with a local
 #   tofu apply -replace=vault_kv_secret_v2.kagent_openrouter
 resource "vault_kv_secret_v2" "kagent_openrouter" {
@@ -719,7 +719,7 @@ resource "vault_kv_secret_v2" "kagent_openrouter" {
   name  = "apps/kagent/openrouter"
 
   data_json = jsonencode({
-    OPENAI_API_KEY = var.kagent_openrouter_api_key
+    OPENROUTER_API_KEY = var.kagent_openrouter_api_key
   })
 
   lifecycle {
