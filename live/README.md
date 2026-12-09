@@ -29,8 +29,8 @@ aws sso login --profile infrastructure   # the core has AWS resources
 mise run core plan
 mise run core apply
 
-sops live/core/main/openbao-secrets/secrets.sops.yaml   # add / edit an external secret
-mise run openbao-secrets apply                          # see modules/11-secrets/openbao/secrets
+mise run secret <FIELD> <namespaces> <name>   # add / edit an external secret
+mise run openbao-secrets apply                # see modules/11-secrets/openbao/secrets
 
 mise run staging plan
 mise run staging apply

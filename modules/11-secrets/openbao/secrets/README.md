@@ -20,12 +20,24 @@ every copy follows in the same apply. A secret with no consumer is refused.
 
 ## Add or edit a secret
 
+No YAML to write: from the repo root,
+
 ```bash
 aws sso login --profile infrastructure     # the KMS key is reached through it
-sops live/core/main/openbao-secrets/secrets.sops.yaml
+mise run secret OPENROUTER_API_KEY kagent openrouter     # <field> <namespaces> <name>
+mise run secret SLACK_TOKEN argo-events,monitoring slack # several consumers
+mise run secret private-key service-claude-remote credentials < key.pem
+mise run secret-rm openrouter                            # remove a secret
 mise run openbao-secrets plan
 mise run openbao-secrets apply             # a browser tab opens: authentik login
 ```
+
+The value is asked with a hidden prompt, or read from stdin (a pipe or a
+redirect, for a multi-line value); it never appears in the shell history or in
+`ps`, and nothing is written in clear on disk. The namespaces you give always
+replace the secret's consumers. To edit the file yourself:
+`sops live/core/main/openbao-secrets/secrets.sops.yaml`, **from the repo root**
+(its path is matched against `/.sops.yaml`).
 
 - **Encryption**: SOPS, with the KMS key that auto-unseals OpenBao
   (`02-encryption/aws`), see `/.sops.yaml`. Only values are encrypted: names and
