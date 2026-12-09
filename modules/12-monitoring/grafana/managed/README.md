@@ -106,8 +106,8 @@ reconcile.
     every other ExternalSecret uses).
   - **locally**: `export TF_VAR_grafana_admin_password=$(bao kv get -field=admin-password kv/apps/grafana/admin)`.
 
-  `var.grafana_url` defaults to Grafana's internal Service address (via the
-  WireGuard tunnel, infrastructure#81); the in-cluster Workspace overrides
+  `var.grafana_url` defaults to Grafana's internal Service address (reachable
+  from outside the cluster through a port-forward); the in-cluster Workspace overrides
   it with `TF_VAR_grafana_url`.
 - **S3 state backend**: same AWS-style env vars as every other root (via
   `mise.toml`'s `[env]` block).
@@ -115,7 +115,7 @@ reconcile.
 ## Apply
 
 ```bash
-export TF_VAR_grafana_admin_password=$(bao kv get -field=admin-password kv/apps/grafana/admin)  # bring the WireGuard tunnel up first
+export TF_VAR_grafana_admin_password=$(bao kv get -field=admin-password kv/apps/grafana/admin)  # needs a port-forward to Grafana first
 tofu -chdir=modules/12-monitoring/grafana/managed init
 tofu -chdir=modules/12-monitoring/grafana/managed workspace select -or-create 12-monitoring-grafana-managed-dev
 tofu -chdir=modules/12-monitoring/grafana/managed plan  -var-file=env/12-monitoring-grafana-managed-dev.tfvars

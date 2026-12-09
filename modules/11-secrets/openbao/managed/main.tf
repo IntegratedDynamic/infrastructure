@@ -806,8 +806,7 @@ resource "vault_kv_secret_v2" "secrets_sync_github_repo" {
 # The only repo+environment target today. Written as a plain resource, not a
 # for_each over var.secrets_sync_github.repos.*.environments — there's one
 # member, and it needs a special-cased merge (SCW_ACCESS_KEY/SCW_SECRET_KEY
-# from infra's own 01-iam/workload/scaleway state, WG_CI_PRIVATE_KEY from
-# 04-vpn/wireguard's state — see data.terraform_remote_state.core (outputs.vpn_site_to_site) above).
+# from infra's own 01-iam/workload/scaleway state).
 # A generic for_each here would just be a single case with a fake abstraction
 # wrapped around it. Revisit if/when a second repo+environment target with no
 # remote-state merge shows up.
@@ -824,12 +823,6 @@ resource "vault_kv_secret_v2" "secrets_sync_github_infrastructure_scaleway" {
       # data.terraform_remote_state.core (outputs.iam_ci_scaleway) comment above.
       SCW_ACCESS_KEY = data.terraform_remote_state.core.outputs.iam_ci_scaleway.access_key
       SCW_SECRET_KEY = data.terraform_remote_state.core.outputs.iam_ci_scaleway.secret_key
-      # CI's own WireGuard peer key — brings up the tunnel to OpenBao
-      # before CI's own `terraform plan/apply` on
-      # 11-secrets/openbao/{bootstrap,managed}. Read straight from
-      # 04-vpn/wireguard's state, no local.auto.tfvars copy-paste — same
-      # as SCW_ACCESS_KEY/SCW_SECRET_KEY above.
-      WG_CI_PRIVATE_KEY = data.terraform_remote_state.core.outputs.vpn_site_to_site.peer_private_keys["ci-github-actions"]
 
       # The cluster units' CI backend auth (state R/W + lock release) --
       # the state bucket's own dedicated identity, not github-ci. See the
@@ -839,98 +832,6 @@ resource "vault_kv_secret_v2" "secrets_sync_github_infrastructure_scaleway" {
       SCALEWAY_STATE_SECRET_KEY = data.terraform_remote_state.core.outputs.state_buckets.secret_keys["clusters"]
     }
   ))
-}
-
-# apps/wireguard/server-key — the tunnel server's own key, read back out by
-# the gitops repo's services/platform/wireguard/init (ExternalSecret, same
-# pattern as every other app's init chart). Its own object, not merged into
-# anything else: nothing but that one ExternalSecret ever reads it. Read
-# straight from 04-vpn/wireguard's state, no local.auto.tfvars copy-paste.
-resource "vault_kv_secret_v2" "wireguard_server_key" {
-  mount = vault_mount.kv.path
-  name  = "apps/wireguard/server-key"
-
-  data_json = jsonencode({
-    "private-key" = data.terraform_remote_state.core.outputs.vpn_site_to_site.server_private_key
-  })
-}
-
-# apps/wireguard/peers — not actually secret (public keys + overlay
-# addresses), but routed through the exact same OpenBao -> ESO pipe as
-# everything else that crosses from this repo into the gitops repo, rather
-# than hardcoded into that repo's values-scaleway.yaml. name -> {publicKey,
-# allowedIPs}, matching the shape the gitops repo's services/platform/
-# wireguard/config chart expects for its peer allowlist.
-resource "vault_kv_secret_v2" "wireguard_peers" {
-  mount = vault_mount.kv.path
-  name  = "apps/wireguard/peers"
-
-  data_json = jsonencode({
-    for name, key in data.terraform_remote_state.core.outputs.vpn_site_to_site.peer_public_keys :
-    name => {
-      publicKey  = key
-      allowedIPs = data.terraform_remote_state.core.outputs.vpn_site_to_site.peer_addresses[name]
-    }
-  })
-  # Confirmed live 2026-08-10 that a cluster rebuild restored OpenBao from an
-  # hourly raft snapshot taken *before* this object was first written —
-  # plain data_json now re-diffs and re-writes on the next apply
-  # automatically instead of needing a manual version bump (see the
-  # write-only postmortem in the top-of-file comment).
-}
-
-# apps/wireguard/confs — full rendered wg-quick config per peer (server
-# key + AllowedIPs + Endpoint already baked in), sensitive. Deliberately
-# NOT synced into the cluster by anything (no ESO ExternalSecret reads
-# this) — the only consumer is a human fetching their own config from
-# OpenBao's UI/API directly, without needing local Terraform state access
-# (recovering onto a new machine, etc.). Same admin-policy trust boundary
-# already covers wireguard_server_key/CI's key above — any OpenBao admin
-# can already read those, this is no wider a surface than what already
-# exists; it just makes retrieval self-service instead of requiring this
-# repo's state.
-resource "vault_kv_secret_v2" "wireguard_confs" {
-  mount = vault_mount.kv.path
-  name  = "apps/wireguard/confs"
-
-  data_json = jsonencode(data.terraform_remote_state.core.outputs.vpn_site_to_site.peer_confs)
-}
-
-# apps/wireguard-exit/{server-key,peers,confs} — same three-object shape as
-# apps/wireguard/* above, for the separate exit-node deployment
-# (04-vpn/wireguard-exit). Read straight from that root's own state
-# (data.terraform_remote_state.core (outputs.vpn_exit) above), no local.auto.tfvars
-# copy-paste.
-resource "vault_kv_secret_v2" "wireguard_exit_server_key" {
-  mount = vault_mount.kv.path
-  name  = "apps/wireguard-exit/server-key"
-
-  data_json = jsonencode({
-    "private-key" = data.terraform_remote_state.core.outputs.vpn_exit.server_private_key
-  })
-}
-
-resource "vault_kv_secret_v2" "wireguard_exit_peers" {
-  mount = vault_mount.kv.path
-  name  = "apps/wireguard-exit/peers"
-
-  data_json = jsonencode({
-    for name, key in data.terraform_remote_state.core.outputs.vpn_exit.peer_public_keys :
-    name => {
-      publicKey  = key
-      allowedIPs = data.terraform_remote_state.core.outputs.vpn_exit.peer_addresses[name]
-    }
-  })
-}
-
-# Same "self-service retrieval without needing this repo's state" rationale
-# as apps/wireguard/confs above — deliberately not synced into the cluster
-# by anything.
-resource "vault_kv_secret_v2" "wireguard_exit_confs" {
-  mount = vault_mount.kv.path
-  name  = "apps/wireguard-exit/confs"
-
-  data_json = jsonencode(data.terraform_remote_state.core.outputs.vpn_exit.peer_confs)
 }
 
 # apps/velero/scaleway-s3-credentials — Velero's Object Storage credentials

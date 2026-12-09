@@ -36,16 +36,6 @@ output "storage" {
   sensitive = true
 }
 
-output "vpn_site_to_site" {
-  value     = module.vpn_site_to_site
-  sensitive = true
-}
-
-output "vpn_exit" {
-  value     = module.vpn_exit
-  sensitive = true
-}
-
 output "dns" {
   value     = module.dns
   sensitive = true

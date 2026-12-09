@@ -88,8 +88,7 @@ bucket), moved with `tofu init -migrate-state`. Findings:
 **Real rollout (2026-08-19): every domain migrated.** Same procedure, applied
 to every real root in one session: `01-iam/bootstrap/aws`,
 `01-iam/bootstrap/scaleway`, `01-iam/workload/scaleway`, `02-encryption/aws`,
-`03-storage/scaleway`, `04-vpn/wireguard-exit`,
-`04-vpn/wireguard-site-to-site`, `11-secrets/openbao/bootstrap`,
+`03-storage/scaleway`, `11-secrets/openbao/bootstrap`,
 `11-secrets/openbao/managed`, `12-monitoring/grafana/bootstrap`,
 `12-monitoring/grafana/managed`, `10-cluster/scaleway`, plus this root
 itself. Every `data "terraform_remote_state"` cross-root read (~11 of them)

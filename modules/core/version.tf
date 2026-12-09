@@ -16,10 +16,6 @@ terraform {
       source  = "hashicorp/time"
       version = "~> 0.12"
     }
-    wireguard = {
-      source  = "OJFord/wireguard"
-      version = "~> 0.4"
-    }
   }
 }
 
@@ -29,5 +25,3 @@ provider "aws" {
 }
 
 provider "scaleway" {}
-
-provider "wireguard" {}

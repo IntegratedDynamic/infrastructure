@@ -83,23 +83,15 @@ resource "scaleway_k8s_cluster" "this" {
 # Replaces Scaleway's auto-managed "Kapsule default security group" on the
 # node pool below — that group ships with ZERO inbound rules and a
 # default-drop policy, meaning nothing reaches a node's public IP directly
-# at all. Confirmed live 2026-08-09 investigating why the WireGuard
-# NodePort (gitops repo's services/platform/wireguard) never received a
-# single packet despite correct Kubernetes-level config (Service,
-# NetworkPolicy) — this sits below Kubernetes entirely, at the instance
-# level, so nothing in-cluster could have fixed it.
+# at all. Kept as an explicit, empty allowlist so that opening a NodePort
+# later is one `inbound_rule` here (it was the WireGuard NodePorts, removed
+# with the VPN), not a surprise default-drop.
 #
-# Same default-drop inbound posture as Scaleway's own default, plus
-# exactly one explicit allow. 80/443 keep working unaffected either way —
-# that traffic arrives via the LB over Scaleway's internal path, never
-# subject to this instance-level firewall.
+# 80/443 are unaffected: that traffic arrives via the LB over Scaleway's
+# internal path, never subject to this instance-level firewall.
 #
-# COUPLING: each port below must match its gitops chart's
-# server.nodePort exactly — same "two systems kept in sync by convention"
-# pattern already used for 11-secrets/openbao/managed's secrets_sync_github
-# vs. that repo's apps/secrets-sync/values.yaml. Changing one without the
-# other silently breaks the tunnel again, the same way this whole
-# investigation started.
+# COUPLING: an `inbound_rule` must match its gitops chart's server.nodePort
+# exactly -- two systems kept in sync by convention.
 resource "scaleway_instance_security_group" "cluster_nodes" {
   name        = "${local.cluster_resource_name}-nodes"
   description = "Explicit inbound allowlist for cluster nodes' public IPs — see main.tf's comment on this resource."
@@ -107,18 +99,6 @@ resource "scaleway_instance_security_group" "cluster_nodes" {
   inbound_default_policy  = "drop"
   outbound_default_policy = "accept"
   enable_default_security = true
-
-  inbound_rule {
-    action   = "accept"
-    protocol = "UDP"
-    port     = 30820 # gitops: services/platform/wireguard-site-to-site/config/values.yaml server.nodePort
-  }
-
-  inbound_rule {
-    action   = "accept"
-    protocol = "UDP"
-    port     = 30821 # gitops: services/platform/wireguard-exit/config/values.yaml server.nodePort
-  }
 }
 
 resource "scaleway_k8s_pool" "default" {

@@ -127,15 +127,6 @@ inputs = {
       needs_backups                = true
     }
 
-    # wireguard-secret lives in secrets-apps' wave 2 -- wireguard-config just
-    # consumes the Secret it materializes. No CRD consumed either -- the same
-    # "don't pay for a dependency you don't have" reasoning that keeps OpenBao
-    # off crds-apps.
-    wireguard-apps = {
-      value_files   = ["values-wireguard.yaml"]
-      needs_secrets = true
-    }
-
     # KEDA (event-driven autoscaler + HTTP Add-on): ships its own CRDs and needs
     # no Secret, but its chart generates ServiceMonitors (values-scaleway.yaml
     # in gitops), so the monitoring.coreos.com CRDs from crds-apps must be

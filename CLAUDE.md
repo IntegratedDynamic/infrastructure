@@ -245,7 +245,6 @@ modules/
   01-iam/                        # bootstrap/{aws,scaleway} (CI), workload/scaleway
   02-encryption/aws              # KMS key + IAM user for OpenBao auto-unseal
   03-storage/scaleway            # tool buckets + their identities
-  04-vpn/                        # wireguard-site-to-site, wireguard-exit
   05-dns/scaleway                # external-dns identity
   10-cluster/                    # scaleway/ (+ bootstrap/: all that lives in
                                  #   Kubernetes), kind/, modules/, platform-apps/, files/
@@ -317,7 +316,7 @@ the full "why" and the trade-offs that implies.
 
 ### `10-cluster/scaleway/`
 
-Same bootstrap pattern as `kind/`, but with the Kapsule cluster + node pool (`DEV1-M`, min=0/max=3) instead, ArgoCD wired to a real OIDC login (authentik), and every platform-apps domain (`monitoring-apps`/`wireguard-apps`/`crossplane-apps` included).
+Same bootstrap pattern as `kind/`, but with the Kapsule cluster + node pool (`DEV1-M`, min=0/max=3) instead, ArgoCD wired to a real OIDC login (authentik), and every platform-apps domain (`monitoring-apps`/`crossplane-apps` included).
 
 **Secrets/monitoring/backups/networking (infra#84, 2026-08-24 + scope
 addition 2026-08-25):** OpenBao+ESO, monitoring

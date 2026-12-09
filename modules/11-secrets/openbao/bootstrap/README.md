@@ -69,8 +69,8 @@ root exists) the first time, and by either a human (OIDC) or Crossplane
   hosted root (`export AWS_ACCESS_KEY_ID=$(scw config get access-key)`
   etc. — see the repo root `CLAUDE.md`'s Setup section).
 - **`var.vault_address`**: defaults to the in-cluster Service
-  (`http://openbao.openbao.svc:8200/`), reachable via a WireGuard tunnel
-  or `kubectl port-forward -n openbao openbao-0 <local-port>:8200` — pass
+  (`http://openbao.openbao.svc:8200/`), reachable via
+  `kubectl port-forward -n openbao openbao-0 <local-port>:8200` — pass
   `-var vault_address=http://127.0.0.1:<local-port>/` for the latter.
 
 ## Apply

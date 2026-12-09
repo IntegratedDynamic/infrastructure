@@ -60,14 +60,6 @@ module "storage" {
   workspace_name = "03-storage-scaleway-${var.core_name}"
 }
 
-module "vpn_site_to_site" {
-  source = "../04-vpn/wireguard-site-to-site"
-}
-
-module "vpn_exit" {
-  source = "../04-vpn/wireguard-exit"
-}
-
 # The external-dns identity.
 module "dns" {
   source = "../05-dns/scaleway"

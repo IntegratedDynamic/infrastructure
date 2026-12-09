@@ -75,8 +75,8 @@ terraform {
 #
 # `url` is a variable, not a literal, for the same reason the retired
 # bootstrap root gave: it defaults to Grafana's internal Service address
-# (http://grafana.monitoring.svc:80/, reachable here through the WireGuard
-# tunnel's internal-cluster DNS — 04-vpn/wireguard-site-to-site, infra#81),
+# (http://grafana.monitoring.svc:80/, reachable from outside the cluster
+# through a port-forward),
 # but the in-cluster Workspace overrides it via TF_VAR_grafana_url because a
 # pod reaching the cluster's own public ingress from behind it hits a
 # hairpin-NAT gap ("context deadline exceeded"). Grafana's basic-auth API
