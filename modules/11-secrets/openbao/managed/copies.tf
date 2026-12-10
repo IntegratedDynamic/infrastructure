@@ -75,11 +75,16 @@ module "copies" {
   secrets = local.copies
 }
 
-# This one took the old path of the external-dns copy: same object, now written by
-# the module, without recreating it.
-moved {
+# The old address of the external-dns object, forgotten (not destroyed): the same
+# KV object is written by the copy above, and a destroy of the old address would
+# delete it (and the Workspace cannot delete kv/apps/*: 403). It is a `removed`
+# and not a `moved` because a state can hold both addresses at once (it did, after
+# a Workspace ran the code from before the copies existed): moved cannot merge two.
+removed {
   from = vault_kv_secret_v2.external_dns_scaleway_dns_credentials
-  to   = module.copies.vault_kv_secret_v2.copy["external-dns/scaleway-dns-credentials"]
+  lifecycle {
+    destroy = false
+  }
 }
 
 # Human-supplied values, now in the SOPS catalog (openbao/secrets, `mise run
