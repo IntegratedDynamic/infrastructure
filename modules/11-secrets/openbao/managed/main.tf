@@ -265,6 +265,12 @@ resource "vault_policy" "eso_read" {
     path "kv/metadata/apps/service-claude-remote/credentials" {
       capabilities = ["deny"]
     }
+    path "kv/data/apps/service-claude-remote/claude-remote-github-app" {
+      capabilities = ["deny"]
+    }
+    path "kv/metadata/apps/service-claude-remote/claude-remote-github-app" {
+      capabilities = ["deny"]
+    }
     path "kv/data/apps/service-claude-remote/grafana" {
       capabilities = ["deny"]
     }
@@ -275,6 +281,12 @@ resource "vault_policy" "eso_read" {
       capabilities = ["deny"]
     }
     path "kv/metadata/apps/service-claude-worker/credentials" {
+      capabilities = ["deny"]
+    }
+    path "kv/data/apps/service-claude-worker/claude-worker-github-app" {
+      capabilities = ["deny"]
+    }
+    path "kv/metadata/apps/service-claude-worker/claude-worker-github-app" {
       capabilities = ["deny"]
     }
     path "kv/data/apps/kagent/openrouter" {
@@ -323,10 +335,10 @@ resource "vault_policy" "service_claude_worker_read" {
     path "kv/metadata/apps/service-claude-worker/claude" {
       capabilities = ["read"]
     }
-    path "kv/data/apps/service-claude-worker/credentials" {
+    path "kv/data/apps/service-claude-worker/claude-worker-github-app" {
       capabilities = ["read"]
     }
-    path "kv/metadata/apps/service-claude-worker/credentials" {
+    path "kv/metadata/apps/service-claude-worker/claude-worker-github-app" {
       capabilities = ["read"]
     }
     path "kv/data/apps/service-claude-worker/webhook" {
@@ -351,10 +363,10 @@ resource "vault_policy" "service_claude_remote_read" {
   name = "service-claude-remote-read"
 
   policy = <<-EOT
-    path "kv/data/apps/service-claude-remote/credentials" {
+    path "kv/data/apps/service-claude-remote/claude-remote-github-app" {
       capabilities = ["read"]
     }
-    path "kv/metadata/apps/service-claude-remote/credentials" {
+    path "kv/metadata/apps/service-claude-remote/claude-remote-github-app" {
       capabilities = ["read"]
     }
     path "kv/data/apps/service-claude-remote/grafana" {
