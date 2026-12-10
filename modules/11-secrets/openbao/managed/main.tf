@@ -549,28 +549,6 @@ removed {
   }
 }
 
-# authentik's OIDC client secrets (kv/apps/authentik/oidc-clients): the secrets
-# of the platform's own clients (Grafana, Crossview, OpenBao) shared between
-# authentik (14-sso/managed/oidc.tf, delivered to the authentik-managed
-# Workspace by one ExternalSecret) and each client's own ExternalSecret. The
-# VALUES are the random_password resources above -- the very ones the Dex
-# static clients used, so nothing rotates and no client needs a new secret --
-# only their home moved off the Dex-named path. (ArgoCD has no entry: it is a
-# public PKCE client.) Internal random strings that predate the
-# eso-generated convention, so Terraform still owns them (see CLAUDE.md).
-resource "vault_kv_secret_v2" "authentik_oidc_clients" {
-  mount = vault_mount.kv.path
-  name  = "apps/authentik/oidc-clients"
-
-  data_json = jsonencode({
-    "grafana-client-secret"   = random_password.grafana_client_secret.result
-    "openbao-client-secret"   = random_password.openbao_client_secret.result
-    "crossview-client-secret" = random_password.crossview_client_secret.result
-    "harbor-client-secret"    = random_password.harbor_client_secret.result
-    "forgejo-client-secret"   = random_password.forgejo_client_secret.result
-  })
-}
-
 # Crossview's own local credentials (kv/apps/crossview/credentials). The
 # upstream chart ships a publicly known admin/password local login; the
 # gitops repo's crossview chart blanks that and takes these instead.
@@ -654,16 +632,6 @@ resource "random_password" "firefly_db_password" {
   special = false
 }
 
-resource "vault_kv_secret_v2" "firefly_credentials" {
-  mount = vault_mount.kv.path
-  name  = "apps/firefly/credentials"
-
-  data_json = jsonencode({
-    "app-key"     = random_password.firefly_app_key.result
-    "db-password" = random_password.firefly_db_password.result
-  })
-}
-
 # GitHub push-webhook HMAC secret (kv/apps/workspace-webhook/credentials).
 # The workspace-webhook relay (gitops services/platform/crossplane/webhook)
 # verifies X-Hub-Signature-256 with it, then annotates the Crossplane
@@ -677,39 +645,12 @@ resource "random_password" "workspace_webhook_secret" {
   special = false
 }
 
-resource "vault_kv_secret_v2" "workspace_webhook" {
-  mount = vault_mount.kv.path
-  name  = "apps/workspace-webhook/credentials"
-
-  data_json = jsonencode({
-    "hmac-secret" = random_password.workspace_webhook_secret.result
-  })
-}
-
 # admin-password is arbitrary (previously openssl rand, per gitops commit
 # 97aec22) — Terraform generates and owns it outright, same as the Dex client
 # secrets above. admin-user stays a hardcoded literal, not a secret at all.
 resource "random_password" "grafana_admin_password" {
   length  = 32
   special = false
-}
-
-resource "vault_kv_secret_v2" "grafana_admin" {
-  mount = vault_mount.kv.path
-  name  = "apps/grafana/admin"
-
-  data_json = jsonencode({
-    "admin-user"     = "admin"
-    "admin-password" = random_password.grafana_admin_password.result
-  })
-  # Confirmed live 2026-08-14 that a cluster rebuild restored OpenBao from a
-  # raft snapshot holding a stale admin-password — plain data_json now
-  # re-diffs and re-writes on the next apply automatically instead of
-  # needing a manual version bump (see the write-only postmortem in the
-  # top-of-file comment). Still requires a Grafana pod restart afterward:
-  # it only applies GF_SECURITY_ADMIN_PASSWORD at admin-user creation
-  # (fresh/ephemeral DB), not on every boot against an already-existing
-  # admin user.
 }
 
 # --- GitHub secrets-sync: the infrastructure repo's `scaleway` environment gets the

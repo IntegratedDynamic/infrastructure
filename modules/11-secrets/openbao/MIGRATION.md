@@ -6,6 +6,11 @@ The target: each namespace has its own `SecretStore` and role, and a policy that
 only opens `kv/apps/<its namespace>/*`. A secret is written once per namespace
 that reads it (`secret-copies`); who reads what is the `consumers` list.
 
+**Status (2026-12-10): phases 1 and 2 are done and the old objects of phase 3 are
+forgotten; the per-namespace enforcement (a `SecretStore` and a templated policy per
+namespace, then dropping `eso-read` and its denies) is NOT done.** What is in place:
+every secret exists at its own `kv/apps/<namespace>/<name>`, every reader reads it.
+
 This is a migration across two repos, in three phases. The order is not a
 preference: gitops reads the old paths, so they must stay until it switched.
 
