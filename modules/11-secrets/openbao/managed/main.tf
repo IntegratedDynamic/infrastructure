@@ -81,34 +81,14 @@ resource "vault_kubernetes_auth_backend_role" "snapshot" {
   token_ttl                        = 3600
 }
 
-# external-secrets/external-secrets — ESO's ClusterSecretStore
-# (gitops repo services/platform/secrets-sync/config/templates/clustersecretstore.yaml).
-# Briefly moved to this root as a kubernetes_manifest resource (2026-08-12),
-# reverted same day: co-locating it with this role was tidier in the
-# abstract, but needed a new `kubernetes` provider on a root that otherwise
-# only talks to Vault, plus a cross-root terraform_remote_state read just
-# for kubeconfig — real added complexity for a problem (GitOps wave
-# ordering looking confusing) that a same-repo move already fixes just as
-# well, with none of that. See the gitops repo commit for the actual fix
-# and its own tradeoff note (secrets-sync isn't a perfectly clean home
-# either — see that file's comment).
-resource "vault_kubernetes_auth_backend_role" "external_secrets" {
-  backend                          = "kubernetes"
-  role_name                        = "external-secrets"
-  bound_service_account_names      = ["external-secrets"]
-  bound_service_account_namespaces = ["external-secrets"]
-  token_policies                   = [vault_policy.eso_read.name, vault_policy.eso_generate.name]
-  token_ttl                        = 3600
-}
-
 # Namespaced access for the service-claude-remote pod: its own SecretStore logs
-# in with the ServiceAccount of its namespace and gets only the policy above.
+# in with the ServiceAccount of its namespace and gets only that namespace's policy.
 resource "vault_kubernetes_auth_backend_role" "service_claude_remote" {
   backend                          = "kubernetes"
   role_name                        = "service-claude-remote"
   bound_service_account_names      = ["eso-service-claude-remote"]
   bound_service_account_namespaces = ["service-claude-remote"]
-  token_policies                   = [vault_policy.service_claude_remote_read.name, vault_policy.namespace["service-claude-remote"].name]
+  token_policies                   = [vault_policy.namespace["service-claude-remote"].name]
   token_ttl                        = 3600
 }
 
@@ -125,13 +105,13 @@ resource "vault_kubernetes_auth_backend_role" "kagent" {
 
 # Namespaced access for the service-claude-worker event pipeline: its own
 # SecretStore logs in with the ServiceAccount of its namespace and gets the worker
-# policies only.
+# policy only.
 resource "vault_kubernetes_auth_backend_role" "service_claude_worker" {
   backend                          = "kubernetes"
   role_name                        = "service-claude-worker"
   bound_service_account_names      = ["eso-service-claude-worker"]
   bound_service_account_namespaces = ["service-claude-worker"]
-  token_policies                   = [vault_policy.service_claude_worker_read.name, vault_policy.namespace["service-claude-worker"].name]
+  token_policies                   = [vault_policy.namespace["service-claude-worker"].name]
   token_ttl                        = 3600
 }
 
@@ -246,112 +226,6 @@ resource "vault_jwt_auth_backend_role" "secrets_writer" {
 
 # --- Policies ---
 
-# What only the namespaces with their own SecretStore consume is denied here: the
-# deny wins over the read of kv/apps/*, so no ExternalSecret through the
-# cluster-wide `openbao` store can read it. Generated from local.private_secrets;
-# the paths written out are the non-catalog secrets of those namespaces.
-resource "vault_policy" "eso_read" {
-  name = "eso-read"
-
-  policy = <<-EOT
-    path "kv/data/apps/*" {
-      capabilities = ["read", "list"]
-    }
-    path "kv/metadata/apps/*" {
-      capabilities = ["read", "list"]
-    }
-    path "kv/data/apps/service-claude-remote/grafana" {
-      capabilities = ["deny"]
-    }
-    path "kv/metadata/apps/service-claude-remote/grafana" {
-      capabilities = ["deny"]
-    }
-    path "kv/data/apps/service-claude-worker/webhook" {
-      capabilities = ["deny"]
-    }
-    path "kv/metadata/apps/service-claude-worker/webhook" {
-      capabilities = ["deny"]
-    }
-    %{~for name in local.private_secrets}
-    path "kv/data/apps/${name}" {
-      capabilities = ["deny"]
-    }
-    path "kv/metadata/apps/${name}" {
-      capabilities = ["deny"]
-    }
-    %{~endfor}
-  EOT
-}
-
-# The hand-written paths of the namespaced stores: their secrets outside the
-# catalog. The catalog ones come from vault_policy.namespace (secrets.tf).
-resource "vault_policy" "service_claude_worker_read" {
-  name = "service-claude-worker-read"
-
-  policy = <<-EOT
-    path "kv/data/apps/service-claude-worker/webhook" {
-      capabilities = ["read"]
-    }
-    path "kv/metadata/apps/service-claude-worker/webhook" {
-      capabilities = ["read"]
-    }
-  EOT
-}
-
-resource "vault_policy" "service_claude_remote_read" {
-  name = "service-claude-remote-read"
-
-  policy = <<-EOT
-    path "kv/data/apps/service-claude-remote/grafana" {
-      capabilities = ["read"]
-    }
-    path "kv/metadata/apps/service-claude-remote/grafana" {
-      capabilities = ["read"]
-    }
-  EOT
-}
-
-# Internal vs external secrets (two lifecycles, one layout, kv/apps/<app>/...):
-#  - kv/apps/<app>/credentials: EXTERNAL secrets -- someone must supply the
-#    value (a Slack token, a GitHub App key...). Terraform owns them (a
-#    sensitive variable -> vault_kv_secret_v2), and a human apply when one is
-#    first introduced is the expected, unavoidable seed step.
-#  - kv/apps/<app>/eso-generated: INTERNAL secrets -- nothing external is
-#    needed, they are random strings. ESO generates them at the consumer
-#    (Password generator + PushSecret, updatePolicy IfNotExists), so no
-#    Terraform apply / Crossplane Workspace is ever on their critical path.
-#    Terraform never declares an object with that name.
-# Scope: ONLY these two paths -- ESO cannot touch anything under credentials
-# or any other object. `+` is the single-segment wildcard, so one rule covers
-# every app.
-#
-# NOT an ACL guarantee against overwrites: `update` is required on the data
-# path too. ESO's Vault provider first stamps the object with custom metadata
-# (managed-by) via PUT kv/metadata/..., which makes the object "exist", so its
-# data write is an `update` -- a create-only rule 403s (seen live). Overwrites
-# are prevented client-side by the PushSecret's `updatePolicy: IfNotExists`;
-# KV v2 versioning keeps any earlier value recoverable.
-#
-# `read` (and `list` on metadata) MUST be repeated: Vault/OpenBao applies only
-# the MOST SPECIFIC matching rule to a path and does not merge in the
-# capabilities of broader rules, so these rules would otherwise shadow
-# eso-read's `kv/data/apps/*` read for exactly these paths (seen live: 403 on
-# GET of the object being created). The metadata path holds only
-# custom_metadata/max versions, never secret values, and neither capability
-# there can delete or destroy versions.
-resource "vault_policy" "eso_generate" {
-  name = "eso-generate"
-
-  policy = <<-EOT
-    path "kv/data/apps/+/eso-generated" {
-      capabilities = ["create", "read", "update"]
-    }
-    path "kv/metadata/apps/+/eso-generated" {
-      capabilities = ["read", "list", "create", "update"]
-    }
-  EOT
-}
-
 # Content of kv/apps/*, nothing else: no mounts, no auth, no policies. `delete`
 # is here on purpose (it is how removing a consumer cuts its access) and on the
 # metadata path too, since that is what destroying every version of a KV v2
@@ -390,6 +264,14 @@ resource "vault_policy" "admin" {
     }
   EOT
 }
+
+# --- Internal vs external secrets (two lifecycles under kv/apps/):
+#  - EXTERNAL (someone must supply the value): the SOPS catalog (../secrets) or
+#    Terraform here.
+#  - INTERNAL (random strings): kv/apps/<app>/eso-generated, generated by ESO in
+#    the consumer's chart (Password generator + PushSecret, IfNotExists), so no
+#    Terraform apply is on their critical path. Terraform never declares an
+#    object with that name; its writer is listed in secrets.tf.
 
 # --- kv/data/apps/*: secret content, not just structure. Uses plain
 # data_json, not the write-only data_json_wo/data_json_wo_version pair this

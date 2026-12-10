@@ -1,24 +1,37 @@
 # One secret, one path: `kv/apps/<name>`
 
-A secret exists once. Who reads it is its `consumers` list, from which
-`managed/` generates one policy per namespace (`ns-<namespace>`) and, for the
-namespaces that have no `SecretStore` yet, a Kubernetes auth role of the same
-name (ServiceAccount `eso-<namespace>`).
+A secret exists once. Who reads it is its `consumers` list (namespaces), and
+that list is enforced.
 
-**Rights are generated but not enforced.** The cluster-wide `ClusterSecretStore
-openbao` (policy `eso-read`) still reads all of `kv/apps/*` minus its `deny`s.
-Enforcement (a `SecretStore` per namespace, then dropping `eso-read`) is a later
-change. Only `kagent`, `service-claude-remote` and `service-claude-worker` log in
-with their own store today.
+## Who can read what
 
-## Secrets outside this model
+- The cluster-wide `ClusterSecretStore openbao` (gitops `secrets-sync`) holds no
+  identity of its own. For each `ExternalSecret` / `PushSecret`, ESO logs in with
+  the `default` ServiceAccount of that object's namespace, on the `apps` role.
+- The role grants nothing. `managed/secrets.tf` declares, for each consumer
+  namespace, an identity entity (alias `<namespace>/default`) carrying the policy
+  `ns-<namespace>`: exactly the secrets that list it.
+- A namespace missing from `consumers` gets a 403. Nothing to create in the
+  namespaces themselves.
 
-Single objects under an app's own folder: `apps/crossview/credentials`,
-`apps/service-claude-worker/webhook`, `apps/service-claude-remote/grafana`,
-`apps/harbor/scaleway-s3-credentials`, `apps/crossplane/scaleway-state-credentials`,
-`apps/velero/…`, `apps/monitoring/{thanos,loki,tempo}-…`, and every
-`apps/<app>/eso-generated`. They are not in the generated policies: enforcement
-will have to move them to this model or grant them.
+## Adding a consumer
 
-**Firefly previews** run in a per-PR namespace, which cannot be listed in
-`consumers`: enforcement needs a rule for them.
+- A catalog secret: add the namespace to its `consumers` (`mise run secret`).
+- A secret of `managed/main.tf` or an `eso-generated` one: `local.other_consumers`
+  in `managed/secrets.tf`; a namespace that writes it back also in `local.writers`.
+
+## Limits
+
+- Rights are per namespace, not per ServiceAccount: any pod holding the `default`
+  token of a consumer namespace can read that namespace's secrets in OpenBao. A
+  pod that runs untrusted code must set `automountServiceAccountToken: false`.
+- Whoever can create a namespace named like a consumer gets its rights.
+- Crossplane's `provider-opentofu` (policy `terraform`) reads all of `kv/apps/*`.
+- Firefly previews run in per-PR namespaces, which cannot be listed: they
+  generate their own passwords and read nothing from OpenBao.
+
+## Left over
+
+`kagent`, `service-claude-remote` and `service-claude-worker` still use their own
+`SecretStore` (ServiceAccount `eso-<namespace>`, roles in `managed/main.tf`),
+bound to the same policies. They can move to the cluster-wide store.

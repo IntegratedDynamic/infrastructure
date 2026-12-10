@@ -42,13 +42,14 @@ filename, even emptied, is always safe.
 - `vault_mount.kv` — the `kv/` v2 engine holding all application secret data.
 - `vault_auth_backend.kubernetes` + `vault_kubernetes_auth_backend_config` —
   in-cluster ServiceAccount login (`kubernetes_host = https://kubernetes.default.svc`).
-- `vault_kubernetes_auth_backend_role.snapshot` / `.external_secrets` — bound
-  to the raft snapshot agent and ESO's `ClusterSecretStore` respectively.
+- `vault_kubernetes_auth_backend_role.snapshot` (raft snapshot agent) and
+  `.apps` (what ESO's `ClusterSecretStore` logs in with), plus one identity
+  entity and policy per consumer namespace: see `../MIGRATION.md`.
 - `vault_jwt_auth_backend.oidc` + `vault_jwt_auth_backend_role.admin` — human
   login via authentik (14-sso/managed/oidc.tf, client `openbao`), gated on the
   `platform-admins` group (the authentik group the GitHub `admin` team maps to).
-- `vault_policy.eso_read` / `.snapshot` / `.admin` — the policies the roles
-  above bind to.
+- `vault_policy.snapshot` / `.admin` / `.namespace` — the policies those roles
+  and entities bind to.
 
 **Secret content** (`kv/apps/*`), each a `vault_kv_secret_v2` using plain
 `data_json` — not the write-only `data_json_wo`/`data_json_wo_version` pair

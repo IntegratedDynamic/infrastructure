@@ -61,6 +61,25 @@ resource "vault_policy" "terraform" {
       capabilities = ["create", "read", "update", "delete", "list"]
     }
 
+    # Identity entities and their aliases: managed/ gives each consumer namespace
+    # its rights through them (managed/secrets.tf). No wider than what the policy
+    # paths above already allow.
+    path "identity/entity" {
+      capabilities = ["create", "update"]
+    }
+
+    path "identity/entity/*" {
+      capabilities = ["create", "read", "update", "delete", "list"]
+    }
+
+    path "identity/entity-alias" {
+      capabilities = ["create", "update"]
+    }
+
+    path "identity/entity-alias/*" {
+      capabilities = ["create", "read", "update", "delete", "list"]
+    }
+
     # KV v2 secret data this identity owns the lifecycle of, removal included:
     # a secret dropped from the code is deleted by the unattended apply. The
     # raft snapshots are what brings one back.
