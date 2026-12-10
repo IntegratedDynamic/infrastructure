@@ -108,6 +108,9 @@ resource "vault_kv_secret_v2" "secret" {
   name      = "apps/${each.key}"
   data_json = jsonencode(local.secrets[each.key].data)
 
+  # Removing a secret from the code removes it from OpenBao, history included.
+  delete_all_versions = true
+
   lifecycle {
     precondition {
       condition     = !contains(keys(local.catalog), each.key)
@@ -142,128 +145,4 @@ resource "vault_kubernetes_auth_backend_role" "namespace" {
   bound_service_account_namespaces = [each.key]
   token_policies                   = [vault_policy.namespace[each.key].name]
   token_ttl                        = 3600
-}
-
-# Moved to kv/apps/github/infrastructure-scaleway (local.secrets).
-removed {
-  from = vault_kv_secret_v2.secrets_sync_github_infrastructure_scaleway
-  lifecycle {
-    destroy = false
-  }
-}
-
-# The old address of the external-dns object, forgotten (not destroyed): the same
-# KV object was then written by a per-namespace copy, and a destroy of the old address would
-# delete it (and the Workspace cannot delete kv/apps/*: 403). It is a `removed`
-# and not a `moved` because a state can hold both addresses at once (it did, after
-# a Workspace ran the code from before the copies existed): moved cannot merge two.
-removed {
-  from = vault_kv_secret_v2.external_dns_scaleway_dns_credentials
-  lifecycle {
-    destroy = false
-  }
-}
-
-# Human-supplied values, now in the SOPS catalog (openbao/secrets, `mise run
-# secret`). Forgotten, not destroyed: the objects stay where they are, so what
-# still reads their old path keeps working. (The Workspace cannot delete kv/apps/*.)
-removed {
-  from = vault_kv_secret_v2.authentik_github
-  lifecycle {
-    destroy = false
-  }
-}
-
-removed {
-  from = vault_kv_secret_v2.service_claude_remote_credentials
-  lifecycle {
-    destroy = false
-  }
-}
-
-removed {
-  from = vault_kv_secret_v2.service_claude_worker_credentials
-  lifecycle {
-    destroy = false
-  }
-}
-
-removed {
-  from = vault_kv_secret_v2.workspace_events_slack
-  lifecycle {
-    destroy = false
-  }
-}
-
-removed {
-  from = vault_kv_secret_v2.kagent_openrouter
-  lifecycle {
-    destroy = false
-  }
-}
-
-# secrets-sync: the GitHub App key and the extra secrets it pushes to GitHub are
-# human-supplied and live in the SOPS catalog (github/eso-github-app-private-key,
-# github/global, github/infrastructure). The tfvars object that delivered them to
-# this Workspace has nothing left to carry.
-
-removed {
-  from = vault_kv_secret_v2.secrets_sync_github_eso_private_key
-  lifecycle {
-    destroy = false
-  }
-}
-
-removed {
-  from = vault_kv_secret_v2.secrets_sync_github_global
-  lifecycle {
-    destroy = false
-  }
-}
-
-removed {
-  from = vault_kv_secret_v2.secrets_sync_github_repo
-  lifecycle {
-    destroy = false
-  }
-}
-
-removed {
-  from = vault_kv_secret_v2.crossplane_openbao_managed_tfvars
-  lifecycle {
-    destroy = false
-  }
-}
-
-# The old, shared or misnamed objects replaced since
-# (apps/authentik/oidc-clients, apps/grafana/admin, apps/workspace-webhook/credentials,
-# apps/firefly/credentials). Forgotten, not destroyed (the Workspace cannot delete
-# kv/apps/*): nothing reads them anymore, delete the objects as an admin.
-
-removed {
-  from = vault_kv_secret_v2.authentik_oidc_clients
-  lifecycle {
-    destroy = false
-  }
-}
-
-removed {
-  from = vault_kv_secret_v2.firefly_credentials
-  lifecycle {
-    destroy = false
-  }
-}
-
-removed {
-  from = vault_kv_secret_v2.workspace_webhook
-  lifecycle {
-    destroy = false
-  }
-}
-
-removed {
-  from = vault_kv_secret_v2.grafana_admin
-  lifecycle {
-    destroy = false
-  }
 }

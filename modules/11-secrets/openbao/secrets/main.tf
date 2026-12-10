@@ -8,13 +8,6 @@ resource "vault_kv_secret_v2" "secret" {
   mount     = "kv"
   name      = "apps/${each.key}"
   data_json = jsonencode(var.secrets[each.key].data)
-}
 
-# The former per-namespace copies (kv/apps/<namespace>/<name>). Forgotten, not
-# destroyed: readers still use them until they switch (../MIGRATION.md).
-removed {
-  from = module.copies.vault_kv_secret_v2.copy
-  lifecycle {
-    destroy = false
-  }
+  delete_all_versions = true
 }

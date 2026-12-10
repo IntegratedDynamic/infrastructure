@@ -25,9 +25,16 @@ human admin credential (OIDC), the same trust-anchor pattern as
 authenticates as the AppRole (machine identity), not as a human, and its
 policy covers everything OpenBao's own config owns the lifecycle of —
 structure (mounts, auth methods, roles, policies) **and** secret content
-(`kv/data|metadata/apps/*`, `create`/`read`/`update`, deliberately no
-`delete` — this identity creates/reconciles secret content, it doesn't
-destroy it).
+(`kv/data|metadata/apps/*`, `delete` included: a secret dropped from the code
+is deleted by the next unattended apply, history included. The raft snapshots
+are what brings one back).
+
+**Never delete or rename a `.tf` here without thinking about the running
+Workspace**: provider-opentofu pulls new code over its working directory without
+removing files that are gone, so the old file stays until the pod is replaced.
+If its content conflicts with the new code the plan fails (seen with a renamed
+file declaring `removed` blocks for resources it still defined). Keeping the
+filename, even emptied, is always safe.
 
 ## What it manages
 
@@ -206,8 +213,9 @@ tofu -chdir=11-secrets/openbao/managed apply
 > In-cluster this root is reconciled continuously by Crossplane
 > (`opentofu.upbound.io/Workspace` `openbao-managed`, gitops repo's
 > `services/platform/crossplane` — issue #101). `deletionPolicy: Orphan` + `managementPolicies` without
-> `Delete` mean Crossplane only ever creates/updates, never `tofu destroy`
-> — matching the `terraform` AppRole already having no `delete`.
+> `Delete` mean Crossplane never runs `tofu destroy` on the whole root (deleting
+> the Workspace leaves everything in place). A resource removed from the code is
+> still destroyed by the next apply.
 >
 > Rotating any Terraform-generated secret (bump the corresponding
 > `random_password`'s underlying trigger, or `-replace` it — `data_json`
