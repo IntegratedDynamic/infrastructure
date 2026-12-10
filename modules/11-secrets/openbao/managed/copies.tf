@@ -158,3 +158,36 @@ removed {
     destroy = false
   }
 }
+
+# The old, shared or misnamed objects the per-namespace copies above replaced
+# (apps/authentik/oidc-clients, apps/grafana/admin, apps/workspace-webhook/credentials,
+# apps/firefly/credentials). Forgotten, not destroyed (the Workspace cannot delete
+# kv/apps/*): nothing reads them anymore, delete the objects as an admin.
+
+removed {
+  from = vault_kv_secret_v2.authentik_oidc_clients
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = vault_kv_secret_v2.firefly_credentials
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = vault_kv_secret_v2.workspace_webhook
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = vault_kv_secret_v2.grafana_admin
+  lifecycle {
+    destroy = false
+  }
+}
