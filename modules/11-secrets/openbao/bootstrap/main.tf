@@ -61,14 +61,15 @@ resource "vault_policy" "terraform" {
       capabilities = ["create", "read", "update", "delete", "list"]
     }
 
-    # KV v2 secret data this identity owns the lifecycle of. No "delete" —
-    # this identity creates/reconciles secret content, it doesn't destroy it.
+    # KV v2 secret data this identity owns the lifecycle of, removal included:
+    # a secret dropped from the code is deleted by the unattended apply. The
+    # raft snapshots are what brings one back.
     path "kv/data/apps/*" {
-      capabilities = ["create", "read", "update", "list"]
+      capabilities = ["create", "read", "update", "delete", "list"]
     }
 
     path "kv/metadata/apps/*" {
-      capabilities = ["create", "read", "update", "list"]
+      capabilities = ["create", "read", "update", "delete", "list"]
     }
   EOT
 }

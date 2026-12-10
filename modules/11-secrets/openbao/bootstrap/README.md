@@ -34,8 +34,7 @@ still closing the loop.
 
 - `vault_policy.terraform` — the SAME policy content the AppRole identity
   used to get: scoped to structure (mounts, auth methods, roles, policies)
-  and `kv/apps/*` secret content, no `sudo path "*"`, no delete on
-  `kv/data|metadata/apps/*`.
+  and `kv/apps/*` secret content (`delete` included), no `sudo path "*"`.
 - `vault_auth_backend.kubernetes` + `vault_kubernetes_auth_backend_config.kubernetes`
   — the Kubernetes auth mount itself, pointed at this cluster's own API
   server. `managed/`'s OWN two other Kubernetes-auth roles (`snapshot`,

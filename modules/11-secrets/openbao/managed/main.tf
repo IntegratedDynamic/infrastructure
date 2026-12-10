@@ -119,7 +119,7 @@ resource "vault_kubernetes_auth_backend_role" "kagent" {
   role_name                        = "kagent"
   bound_service_account_names      = ["eso-kagent"]
   bound_service_account_namespaces = ["kagent"]
-  token_policies                   = [vault_policy.kagent_read.name, vault_policy.namespace["kagent"].name]
+  token_policies                   = [vault_policy.namespace["kagent"].name]
   token_ttl                        = 3600
 }
 
@@ -221,8 +221,9 @@ resource "vault_jwt_auth_backend_role" "terraform_cli" {
 
 # The human that edits the external-secrets catalog
 # (11-secrets/openbao/secrets, applied from a laptop through Terragrunt): its
-# OWN role rather than `terraform-cli`, whose policy cannot delete a secret,
-# and rather than `admin`, which is everything. Same authentik client and group.
+# OWN role rather than `terraform-cli`, which also manages mounts, auth and
+# policies, and rather than `admin`, which is everything. Same authentik client
+# and group.
 resource "vault_jwt_auth_backend_role" "secrets_writer" {
   backend   = vault_jwt_auth_backend.oidc.path
   role_name = "secrets-writer"
@@ -248,8 +249,7 @@ resource "vault_jwt_auth_backend_role" "secrets_writer" {
 # What only the namespaces with their own SecretStore consume is denied here: the
 # deny wins over the read of kv/apps/*, so no ExternalSecret through the
 # cluster-wide `openbao` store can read it. Generated from local.private_secrets;
-# the paths written out are the ones that are not in that list (non-catalog
-# secrets, and the former copies until they are deleted).
+# the paths written out are the non-catalog secrets of those namespaces.
 resource "vault_policy" "eso_read" {
   name = "eso-read"
 
@@ -260,46 +260,10 @@ resource "vault_policy" "eso_read" {
     path "kv/metadata/apps/*" {
       capabilities = ["read", "list"]
     }
-    path "kv/data/apps/service-claude-remote/credentials" {
-      capabilities = ["deny"]
-    }
-    path "kv/metadata/apps/service-claude-remote/credentials" {
-      capabilities = ["deny"]
-    }
-    path "kv/data/apps/service-claude-remote/claude-remote-github-app" {
-      capabilities = ["deny"]
-    }
-    path "kv/metadata/apps/service-claude-remote/claude-remote-github-app" {
-      capabilities = ["deny"]
-    }
     path "kv/data/apps/service-claude-remote/grafana" {
       capabilities = ["deny"]
     }
     path "kv/metadata/apps/service-claude-remote/grafana" {
-      capabilities = ["deny"]
-    }
-    path "kv/data/apps/service-claude-worker/credentials" {
-      capabilities = ["deny"]
-    }
-    path "kv/metadata/apps/service-claude-worker/credentials" {
-      capabilities = ["deny"]
-    }
-    path "kv/data/apps/service-claude-worker/claude-worker-github-app" {
-      capabilities = ["deny"]
-    }
-    path "kv/metadata/apps/service-claude-worker/claude-worker-github-app" {
-      capabilities = ["deny"]
-    }
-    path "kv/data/apps/kagent/openrouter" {
-      capabilities = ["deny"]
-    }
-    path "kv/metadata/apps/kagent/openrouter" {
-      capabilities = ["deny"]
-    }
-    path "kv/data/apps/service-claude-worker/claude" {
-      capabilities = ["deny"]
-    }
-    path "kv/metadata/apps/service-claude-worker/claude" {
       capabilities = ["deny"]
     }
     path "kv/data/apps/service-claude-worker/webhook" {
@@ -319,67 +283,25 @@ resource "vault_policy" "eso_read" {
   EOT
 }
 
-# Reads the OpenRouter key of the kagent PoC, and nothing else.
-resource "vault_policy" "kagent_read" {
-  name = "kagent-read"
-
-  policy = <<-EOT
-    path "kv/data/apps/kagent/openrouter" {
-      capabilities = ["read"]
-    }
-    path "kv/metadata/apps/kagent/openrouter" {
-      capabilities = ["read"]
-    }
-  EOT
-}
-
-# The hand-written paths of the namespaced stores: the secrets outside the catalog,
-# and the former copies until their readers have switched (../MIGRATION.md). The
-# catalog ones come from vault_policy.namespace (secrets.tf).
+# The hand-written paths of the namespaced stores: their secrets outside the
+# catalog. The catalog ones come from vault_policy.namespace (secrets.tf).
 resource "vault_policy" "service_claude_worker_read" {
   name = "service-claude-worker-read"
 
   policy = <<-EOT
-    path "kv/data/apps/service-claude-worker/claude" {
-      capabilities = ["read"]
-    }
-    path "kv/metadata/apps/service-claude-worker/claude" {
-      capabilities = ["read"]
-    }
-    path "kv/data/apps/service-claude-worker/claude-worker-github-app" {
-      capabilities = ["read"]
-    }
-    path "kv/metadata/apps/service-claude-worker/claude-worker-github-app" {
-      capabilities = ["read"]
-    }
     path "kv/data/apps/service-claude-worker/webhook" {
       capabilities = ["read"]
     }
     path "kv/metadata/apps/service-claude-worker/webhook" {
       capabilities = ["read"]
     }
-    # OpenRouter key shared with the kagent PoC, for the opencode PoC
-    # (service-claude-worker#46, poc/opencode).
-    path "kv/data/apps/kagent/openrouter" {
-      capabilities = ["read"]
-    }
-    path "kv/metadata/apps/kagent/openrouter" {
-      capabilities = ["read"]
-    }
   EOT
 }
 
-# Reads the claude-remote GitHub App credentials, and nothing else.
 resource "vault_policy" "service_claude_remote_read" {
   name = "service-claude-remote-read"
 
   policy = <<-EOT
-    path "kv/data/apps/service-claude-remote/claude-remote-github-app" {
-      capabilities = ["read"]
-    }
-    path "kv/metadata/apps/service-claude-remote/claude-remote-github-app" {
-      capabilities = ["read"]
-    }
     path "kv/data/apps/service-claude-remote/grafana" {
       capabilities = ["read"]
     }
@@ -539,21 +461,6 @@ resource "random_password" "forgejo_client_secret" {
   special = false
 }
 
-# Dex's kv/apps/dex/credentials object is no longer managed here (Dex was
-# removed, infra issue #135), but Terraform must NOT delete it: the `terraform`
-# policy (11-secrets/openbao/bootstrap) deliberately has no `delete` on
-# kv/data/apps/*, so a plain removal fails with 403 permission denied (seen
-# live). `destroy = false` just drops it from state. The object itself (it
-# still holds Dex's old GitHub OAuth App credentials) is left for an admin to
-# delete by hand: `bao kv metadata delete kv/apps/dex/credentials`.
-removed {
-  from = vault_kv_secret_v2.dex_credentials
-
-  lifecycle {
-    destroy = false
-  }
-}
-
 # Crossview's own local credentials (kv/apps/crossview/credentials). The
 # upstream chart ships a publicly known admin/password local login; the
 # gitops repo's crossview chart blanks that and takes these instead.
@@ -574,6 +481,8 @@ resource "random_password" "crossview_admin_password" {
 resource "vault_kv_secret_v2" "crossview_credentials" {
   mount = vault_mount.kv.path
   name  = "apps/crossview/credentials"
+
+  delete_all_versions = true
 
   data_json = jsonencode({
     "session-secret" = random_password.crossview_session_secret.result
@@ -597,6 +506,8 @@ resource "vault_kv_secret_v2" "service_claude_worker_webhook" {
   mount = vault_mount.kv.path
   name  = "apps/service-claude-worker/webhook"
 
+  delete_all_versions = true
+
   data_json = jsonencode({
     "webhook-secret" = random_password.service_claude_worker_webhook.result
   })
@@ -609,6 +520,8 @@ resource "vault_kv_secret_v2" "service_claude_worker_webhook" {
 resource "vault_kv_secret_v2" "service_claude_remote_grafana" {
   mount = vault_mount.kv.path
   name  = "apps/service-claude-remote/grafana"
+
+  delete_all_versions = true
 
   data_json = jsonencode({
     "grafana-token" = data.terraform_remote_state.grafana_managed.outputs.mcp_pods_token
@@ -671,6 +584,8 @@ resource "vault_kv_secret_v2" "velero_scaleway_s3_credentials" {
   mount = vault_mount.kv.path
   name  = "apps/velero/scaleway-s3-credentials"
 
+  delete_all_versions = true
+
   data_json = jsonencode({
     SCW_ACCESS_KEY = data.terraform_remote_state.core.outputs.storage.velero_workload_access_key
     SCW_SECRET_KEY = data.terraform_remote_state.core.outputs.storage.velero_workload_secret_key
@@ -688,6 +603,8 @@ resource "vault_kv_secret_v2" "thanos_scaleway_s3_credentials" {
   mount = vault_mount.kv.path
   name  = "apps/monitoring/thanos-scaleway-s3-credentials"
 
+  delete_all_versions = true
+
   data_json = jsonencode({
     SCW_ACCESS_KEY = data.terraform_remote_state.core.outputs.storage.thanos_workload_access_key
     SCW_SECRET_KEY = data.terraform_remote_state.core.outputs.storage.thanos_workload_secret_key
@@ -704,6 +621,8 @@ resource "vault_kv_secret_v2" "loki_scaleway_s3_credentials" {
   mount = vault_mount.kv.path
   name  = "apps/monitoring/loki-scaleway-s3-credentials"
 
+  delete_all_versions = true
+
   data_json = jsonencode({
     SCW_ACCESS_KEY = data.terraform_remote_state.core.outputs.storage.loki_workload_access_key
     SCW_SECRET_KEY = data.terraform_remote_state.core.outputs.storage.loki_workload_secret_key
@@ -717,6 +636,8 @@ resource "vault_kv_secret_v2" "loki_scaleway_s3_credentials" {
 resource "vault_kv_secret_v2" "harbor_scaleway_s3_credentials" {
   mount = vault_mount.kv.path
   name  = "apps/harbor/scaleway-s3-credentials"
+
+  delete_all_versions = true
 
   data_json = jsonencode({
     SCW_ACCESS_KEY = data.terraform_remote_state.core.outputs.storage.harbor_workload_access_key
@@ -732,24 +653,12 @@ resource "vault_kv_secret_v2" "tempo_scaleway_s3_credentials" {
   mount = vault_mount.kv.path
   name  = "apps/monitoring/tempo-scaleway-s3-credentials"
 
+  delete_all_versions = true
+
   data_json = jsonencode({
     SCW_ACCESS_KEY = data.terraform_remote_state.core.outputs.storage.tempo_workload_access_key
     SCW_SECRET_KEY = data.terraform_remote_state.core.outputs.storage.tempo_workload_secret_key
   })
-}
-
-# Argo Workflows is gone, and so is its log-archive bucket and identity. Terraform
-# must NOT delete the kv/apps/argo-workflows/scaleway-log-archive-credentials
-# object (same 403 as dex above: no `delete` on kv/data/apps/*): `destroy = false`
-# drops it from state. It holds the key of an identity that no longer exists, so
-# it is harmless; an admin can remove it by hand:
-# `bao kv metadata delete kv/apps/argo-workflows/scaleway-log-archive-credentials`.
-removed {
-  from = vault_kv_secret_v2.argo_workflows_logs_scaleway_s3_credentials
-
-  lifecycle {
-    destroy = false
-  }
 }
 
 # State credentials of the Crossplane Workspaces (gitops repo
@@ -763,31 +672,10 @@ resource "vault_kv_secret_v2" "crossplane_scaleway_state_credentials" {
   mount = vault_mount.kv.path
   name  = "apps/crossplane/scaleway-state-credentials"
 
+  delete_all_versions = true
+
   data_json = jsonencode({
     SCW_ACCESS_KEY = data.terraform_remote_state.core.outputs.iam_workload.access_keys["crossplane-state"]
     SCW_SECRET_KEY = data.terraform_remote_state.core.outputs.iam_workload.secret_keys["crossplane-state"]
   })
-}
-
-# The two objects above used to live under kv/apps/argo-workflows/ (named for the
-# Argo Workflows CronWorkflow that first read them). Terraform must NOT delete
-# the old ones (same 403 as dex above: no `delete` on kv/data/apps/*):
-# `destroy = false` drops them from state. Once gitops reads the new paths, an
-# admin removes them by hand:
-#   bao kv metadata delete kv/apps/argo-workflows/scaleway-state-credentials
-#   bao kv metadata delete kv/apps/argo-workflows/openbao-managed-tfvars
-removed {
-  from = vault_kv_secret_v2.argo_workflows_scaleway_state_credentials
-
-  lifecycle {
-    destroy = false
-  }
-}
-
-removed {
-  from = vault_kv_secret_v2.argo_workflows_openbao_managed_tfvars
-
-  lifecycle {
-    destroy = false
-  }
 }
