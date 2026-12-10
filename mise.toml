@@ -50,7 +50,7 @@ run = "terragrunt"
 description = "Add or update an external secret: mise run secret <field> <namespaces> <name>"
 usage = '''
 arg "<field>" help="Field name inside the secret, e.g. OPENROUTER_API_KEY"
-arg "<namespaces>" help="Consumer namespaces, comma-separated; the secret is written to kv/apps/<namespace>/<name> for each"
+arg "<namespaces>" help="Consumer namespaces, comma-separated; the secret is written once, to kv/apps/<name>"
 arg "<name>" help="Secret name"
 '''
 shell = "bash -euo pipefail -c"
@@ -72,7 +72,7 @@ echo "ok: $name.$field -> ${usage_namespaces}. Next: mise run openbao-secrets pl
 
 [tasks.secret-rm]
 description = "Remove an external secret from the catalog: mise run secret-rm <name>"
-usage = 'arg "<name>" help="Secret name; its copy in every consumer namespace is deleted on the next apply"'
+usage = 'arg "<name>" help="Secret name; the object is deleted on the next apply"'
 shell = "bash -euo pipefail -c"
 run = '''
 f=live/core/main/openbao-secrets/secrets.sops.yaml
