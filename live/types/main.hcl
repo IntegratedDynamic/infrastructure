@@ -181,7 +181,7 @@ inputs = {
     }
 
     # Harbor, the in-cluster container registry. needs_secrets: its ExternalSecrets
-    # (and the `eso-generate` policy behind them); needs_backups: its first wave
+    # (and the namespace write grant behind them); needs_backups: its first wave
     # restores the PostgreSQL volume before an empty one is created;
     # needs_networking_controllers: cert-manager's CRDs for the token certificate.
     harbor-apps = {

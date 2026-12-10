@@ -9,7 +9,7 @@
 #    so a failing restore holds back only Harbor). Hence `needs_backups`.
 #  - wave 1 harbor-secret: the ESO-generated secrets pushed to OpenBao, and the
 #    one Secret Harbor reads. In THIS domain, not secrets-apps, for the same
-#    reason authentik-secret is (it needs the `eso-generate` policy applied by a
+#    reason authentik-secret is (it needs the namespace write grant applied by a
 #    Workspace downstream of the secrets gate). Hence `needs_secrets`.
 #  - wave 2 harbor: the upstream chart + PostgreSQL + a cert-manager Certificate
 #    (the registry token key), hence `needs_networking_controllers`.

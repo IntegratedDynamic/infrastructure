@@ -8,7 +8,7 @@
 #  - authentik-secret (wave 0) is NOT in secrets-apps like the other
 #    <product>/secret charts, on purpose: its values are internal random
 #    strings generated in-cluster by ESO (Password generator + PushSecret ->
-#    kv/apps/authentik/eso-generated), so it needs the `eso-generate` policy
+#    kv/apps/authentik/eso-generated), so it needs the namespace write grant
 #    that 11-secrets/openbao/managed grants. Inside secrets-apps, a Degraded
 #    authentik-secret (policy/KV not there yet) kept secrets-apps -- and so
 #    argocd.tf's wait_secrets gate -- from ever turning Healthy, while the

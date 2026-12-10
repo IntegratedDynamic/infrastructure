@@ -1,6 +1,7 @@
 # The secrets Terraform mints here (random, or read from the core's outputs),
-# each written once, at kv/apps/<name>, and the read rights of every secret,
-# these and the catalog's (../secrets), generated per consumer namespace.
+# each written once, at kv/apps/<name>, and the rights on every secret (these,
+# the catalog's (../secrets) and the ones of main.tf), generated per consumer
+# namespace.
 
 locals {
   secrets = {
@@ -83,22 +84,40 @@ locals {
     name => s.consumers if name != "sops"
   }
 
-  consumers = merge(local.catalog, { for name, s in local.secrets : name => s.consumers })
+  # The secrets that are objects of their own: declared one by one in main.tf, or
+  # generated in the cluster (eso-generated). A reader missing here gets a 403.
+  # The Velero, Thanos, Loki and Tempo credentials have no reader in the cluster
+  # (their Kubernetes Secrets are written by 10-cluster/scaleway), so no entry.
+  other_consumers = {
+    "authentik/eso-generated"               = ["authentik", "crossplane-system"]
+    "crossplane/scaleway-state-credentials" = ["crossplane-system"]
+    "crossview/credentials"                 = ["crossview"]
+    "harbor/eso-generated"                  = ["harbor"]
+    "harbor/scaleway-s3-credentials"        = ["harbor"]
+    "service-claude-remote/eso-generated"   = ["service-claude-remote", "crossplane-system"]
+    "service-claude-remote/grafana"         = ["service-claude-remote"]
+    "service-claude-worker/webhook"         = ["service-claude-worker"]
+  }
+
+  # The namespace that generates each of these and writes it back (PushSecret).
+  # Every other consumer only reads.
+  writers = {
+    "authentik/eso-generated"             = "authentik"
+    "harbor/eso-generated"                = "harbor"
+    "service-claude-remote/eso-generated" = "service-claude-remote"
+  }
+
+  consumers = merge(
+    local.catalog,
+    { for name, s in local.secrets : name => s.consumers },
+    local.other_consumers,
+  )
 
   # namespace => the secrets it is a consumer of.
   grants = {
     for ns in distinct(flatten(values(local.consumers))) :
     ns => sort([for name, namespaces in local.consumers : name if contains(namespaces, ns)])
   }
-
-  # Namespaces that already log in with their own SecretStore (roles in main.tf).
-  own_store = ["kagent", "service-claude-remote", "service-claude-worker"]
-
-  # Read only by such namespaces: the cluster-wide `openbao` store is denied them.
-  private_secrets = sort([
-    for name, namespaces in local.consumers : name
-    if alltrue([for ns in namespaces : contains(local.own_store, ns)])
-  ])
 }
 
 resource "vault_kv_secret_v2" "secret" {
@@ -123,26 +142,59 @@ resource "vault_policy" "namespace" {
   for_each = local.grants
 
   name = "ns-${each.key}"
+  # One stanza per path: OpenBao applies the most specific rule only, so a
+  # writer's read has to be in the same stanza as its write. `update` cannot be
+  # dropped for writers (ESO stamps metadata first, which makes the data write an
+  # update); overwrites are prevented by the PushSecret's `IfNotExists`.
   policy = join("\n", [for name in each.value : <<-EOT
     path "kv/data/apps/${name}" {
-      capabilities = ["read"]
+      capabilities = ${jsonencode(lookup(local.writers, name, "") == each.key ? ["create", "read", "update"] : ["read"])}
     }
     path "kv/metadata/apps/${name}" {
-      capabilities = ["read"]
+      capabilities = ${jsonencode(lookup(local.writers, name, "") == each.key ? ["create", "read", "update", "list"] : ["read"])}
     }
   EOT
   ])
 }
 
-# For the per-namespace SecretStores to come: nothing logs in with these yet (the
-# cluster-wide store still reads kv/apps/*, see ../MIGRATION.md).
-resource "vault_kubernetes_auth_backend_role" "namespace" {
-  for_each = { for ns, names in local.grants : ns => names if !contains(local.own_store, ns) }
-
+# --- How a namespace logs in. The cluster-wide ClusterSecretStore `openbao`
+# (gitops secrets-sync) has no ServiceAccount of its own: for each
+# ExternalSecret or PushSecret, ESO logs in as the `default` ServiceAccount of
+# THAT object's namespace. Any namespace may log in, and gets nothing from the
+# role itself: the rights come from the identity entity declared below for each
+# consumer namespace. Nothing to create in the namespaces, which ArgoCD makes on
+# the fly: `default` is there as soon as they are.
+#
+# The alias is the ServiceAccount's name, not its UID, so that it can be declared
+# before the namespace exists and survives a cluster rebuild. The trade-off:
+# whoever can create a namespace named like a consumer gets that consumer's
+# rights, and so does any pod holding a `default` token in it.
+resource "vault_kubernetes_auth_backend_role" "apps" {
   backend                          = "kubernetes"
-  role_name                        = "ns-${each.key}"
-  bound_service_account_names      = ["eso-${each.key}"]
-  bound_service_account_namespaces = [each.key]
-  token_policies                   = [vault_policy.namespace[each.key].name]
+  role_name                        = "apps"
+  bound_service_account_names      = ["default"]
+  bound_service_account_namespaces = ["*"]
+  alias_name_source                = "serviceaccount_name"
   token_ttl                        = 3600
+}
+
+# The mount is 11-secrets/openbao/bootstrap's resource: only its accessor is
+# needed here.
+data "vault_auth_backend" "kubernetes" {
+  path = "kubernetes"
+}
+
+resource "vault_identity_entity" "namespace" {
+  for_each = local.grants
+
+  name     = "ns-${each.key}"
+  policies = [vault_policy.namespace[each.key].name]
+}
+
+resource "vault_identity_entity_alias" "namespace" {
+  for_each = local.grants
+
+  name           = "${each.key}/default"
+  mount_accessor = data.vault_auth_backend.kubernetes.accessor
+  canonical_id   = vault_identity_entity.namespace[each.key].id
 }
