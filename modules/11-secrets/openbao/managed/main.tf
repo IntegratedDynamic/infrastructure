@@ -108,13 +108,10 @@ resource "vault_kubernetes_auth_backend_role" "service_claude_remote" {
   role_name                        = "service-claude-remote"
   bound_service_account_names      = ["eso-service-claude-remote"]
   bound_service_account_namespaces = ["service-claude-remote"]
-  token_policies                   = [vault_policy.service_claude_remote_read.name]
+  token_policies                   = [vault_policy.service_claude_remote_read.name, vault_policy.namespace["service-claude-remote"].name]
   token_ttl                        = 3600
 }
 
-# Namespaced access for the service-claude-worker event pipeline: its own
-# SecretStore logs in with the ServiceAccount of its namespace and gets only
-# the worker policy (webhook secret today, setup-token later).
 # Namespaced access for the kagent PoC (#34): its own SecretStore logs in with the
 # ServiceAccount of its namespace and reads only the OpenRouter key.
 resource "vault_kubernetes_auth_backend_role" "kagent" {
@@ -122,16 +119,19 @@ resource "vault_kubernetes_auth_backend_role" "kagent" {
   role_name                        = "kagent"
   bound_service_account_names      = ["eso-kagent"]
   bound_service_account_namespaces = ["kagent"]
-  token_policies                   = [vault_policy.kagent_read.name]
+  token_policies                   = [vault_policy.kagent_read.name, vault_policy.namespace["kagent"].name]
   token_ttl                        = 3600
 }
 
+# Namespaced access for the service-claude-worker event pipeline: its own
+# SecretStore logs in with the ServiceAccount of its namespace and gets the worker
+# policies only.
 resource "vault_kubernetes_auth_backend_role" "service_claude_worker" {
   backend                          = "kubernetes"
   role_name                        = "service-claude-worker"
   bound_service_account_names      = ["eso-service-claude-worker"]
   bound_service_account_namespaces = ["service-claude-worker"]
-  token_policies                   = [vault_policy.service_claude_worker_read.name]
+  token_policies                   = [vault_policy.service_claude_worker_read.name, vault_policy.namespace["service-claude-worker"].name]
   token_ttl                        = 3600
 }
 
@@ -245,10 +245,11 @@ resource "vault_jwt_auth_backend_role" "secrets_writer" {
 
 # --- Policies ---
 
-# The claude-remote GitHub App credentials are readable ONLY by the
-# service-claude-remote role below. The deny wins over the read of kv/apps/*
-# above, so no ExternalSecret through the cluster-wide `openbao` store (any
-# namespace, service-* included) can read them.
+# What only the namespaces with their own SecretStore consume is denied here: the
+# deny wins over the read of kv/apps/*, so no ExternalSecret through the
+# cluster-wide `openbao` store can read it. Generated from local.private_secrets;
+# the paths written out are the ones that are not in that list (non-catalog
+# secrets, and the former copies until they are deleted).
 resource "vault_policy" "eso_read" {
   name = "eso-read"
 
@@ -307,10 +308,17 @@ resource "vault_policy" "eso_read" {
     path "kv/metadata/apps/service-claude-worker/webhook" {
       capabilities = ["deny"]
     }
+    %{~for name in local.private_secrets}
+    path "kv/data/apps/${name}" {
+      capabilities = ["deny"]
+    }
+    path "kv/metadata/apps/${name}" {
+      capabilities = ["deny"]
+    }
+    %{~endfor}
   EOT
 }
 
-# Reads the claude-worker webhook secret, and nothing else.
 # Reads the OpenRouter key of the kagent PoC, and nothing else.
 resource "vault_policy" "kagent_read" {
   name = "kagent-read"
@@ -325,6 +333,9 @@ resource "vault_policy" "kagent_read" {
   EOT
 }
 
+# The hand-written paths of the namespaced stores: the secrets outside the catalog,
+# and the former copies until their readers have switched (../MIGRATION.md). The
+# catalog ones come from vault_policy.namespace (secrets.tf).
 resource "vault_policy" "service_claude_worker_read" {
   name = "service-claude-worker-read"
 
@@ -490,12 +501,6 @@ data "terraform_remote_state" "grafana_managed" {
   })
 }
 
-# secrets_sync_github_infrastructure_scaleway below takes the github-ci
-# identity's key (core's iam_ci_scaleway), NOT the dns one: external-dns can
-# only edit DNS, and pushing its key to CI broke every run (2026-08-25).
-# For state R/W and lock release CI uses the cluster state identity
-# (state_buckets "clusters"): github-ci was never granted delete.
-
 # --- Arbitrary client<->authentik shared secrets: nothing external constrains
 # these values, so Terraform generates and owns them outright. Grafana,
 # Crossview, OpenBao (its OIDC auth backend, below) and authentik itself all
@@ -651,34 +656,6 @@ resource "random_password" "workspace_webhook_secret" {
 resource "random_password" "grafana_admin_password" {
   length  = 32
   special = false
-}
-
-# --- GitHub secrets-sync: the infrastructure repo's `scaleway` environment gets the
-# Scaleway keys CI needs, from the core's outputs (SCW_ACCESS_KEY/SCW_SECRET_KEY
-# of github-ci, and the state identity of the cluster units). The values a human
-# supplies for secrets-sync (the GitHub App key, extra org/repo secrets) are in the
-# SOPS catalog, kv/apps/secrets-sync/github/* (openbao/secrets).
-resource "vault_kv_secret_v2" "secrets_sync_github_infrastructure_scaleway" {
-  mount = vault_mount.kv.path
-  name  = "apps/secrets-sync/github/infrastructure-scaleway"
-
-  data_json = jsonencode(merge(
-    {
-      # github-ci's own key (01-iam/bootstrap/scaleway) -- NOT
-      # dns_scaleway.outputs.access_key/secret_key, which is
-      # 05-dns/scaleway's external-dns identity (DNS-only). See the
-      # data.terraform_remote_state.core (outputs.iam_ci_scaleway) comment above.
-      SCW_ACCESS_KEY = data.terraform_remote_state.core.outputs.iam_ci_scaleway.access_key
-      SCW_SECRET_KEY = data.terraform_remote_state.core.outputs.iam_ci_scaleway.secret_key
-
-      # The cluster units' CI backend auth (state R/W + lock release) --
-      # the state bucket's own dedicated identity, not github-ci. See the
-      # data.terraform_remote_state.core (outputs.state_buckets) comment above for why
-      # github-ci's key doesn't work here.
-      SCALEWAY_STATE_ACCESS_KEY = data.terraform_remote_state.core.outputs.state_buckets.access_keys["clusters"]
-      SCALEWAY_STATE_SECRET_KEY = data.terraform_remote_state.core.outputs.state_buckets.secret_keys["clusters"]
-    }
-  ))
 }
 
 # apps/velero/scaleway-s3-credentials — Velero's Object Storage credentials

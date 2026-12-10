@@ -12,11 +12,10 @@ created, so that after the first `tofu apply` OpenBao ended up in
 exactly the state it was already in — as if it had been built by Terraform
 from the start. See "Reconciling on a fresh checkout" below.
 
-> **Migration in progress** ([`../MIGRATION.md`](../MIGRATION.md)): the
-> human-supplied secrets moved to the SOPS catalog (`../secrets`); the ones
-> Terraform mints are also written once per consumer namespace (`copies.tf`,
-> `../secret-copies`). The lists below describe the old paths, still written until
-> gitops has switched.
+> **One secret, one path** ([`../MIGRATION.md`](../MIGRATION.md)): the
+> human-supplied secrets are in the SOPS catalog (`../secrets`), the ones
+> Terraform mints are in `secrets.tf`, which also generates the per-namespace
+> read policies of both.
 
 ## Why its own root, separate from `11-secrets/openbao/bootstrap`
 

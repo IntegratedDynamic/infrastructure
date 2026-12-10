@@ -1,15 +1,9 @@
-# Secrets that Terraform mints here (random, or read from the core's outputs),
-# written once per namespace that reads them: a namespace reads only
-# kv/apps/<its own name>/* (../secret-copies). The human-supplied ones moved to the
-# SOPS catalog (../secrets); the removed blocks below hand them over.
-#
-# Additive: the objects at their old paths (apps/grafana/admin,
-# apps/workspace-webhook/credentials, apps/authentik/oidc-clients) are still
-# written by the resources in main.tf until gitops reads the new ones; see
-# ../MIGRATION.md.
+# The secrets Terraform mints here (random, or read from the core's outputs),
+# each written once, at kv/apps/<name>, and the read rights of every secret,
+# these and the catalog's (../secrets), generated per consumer namespace.
 
 locals {
-  copies = {
+  secrets = {
     # Lent to two namespaces (it used to sit under the name of one of them).
     "scaleway-dns-credentials" = {
       consumers = ["external-dns", "cert-manager"]
@@ -66,17 +60,109 @@ locals {
       consumers = ["crossplane-system"]
       data      = { "client-secret" = random_password.openbao_client_secret.result }
     }
+
+    # The `scaleway` GitHub environment of this repo (pushed by secrets-sync):
+    # github-ci's key (NOT the dns identity: DNS only, pushing it to CI broke every
+    # run), and the state identity of the cluster units for state R/W and lock
+    # release (github-ci was never granted delete).
+    "github/infrastructure-scaleway" = {
+      consumers = ["secrets-sync"]
+      data = {
+        SCW_ACCESS_KEY            = data.terraform_remote_state.core.outputs.iam_ci_scaleway.access_key
+        SCW_SECRET_KEY            = data.terraform_remote_state.core.outputs.iam_ci_scaleway.secret_key
+        SCALEWAY_STATE_ACCESS_KEY = data.terraform_remote_state.core.outputs.state_buckets.access_keys["clusters"]
+        SCALEWAY_STATE_SECRET_KEY = data.terraform_remote_state.core.outputs.state_buckets.secret_keys["clusters"]
+      }
+    }
+  }
+
+  # Names and consumers are in clear in the SOPS file; the values stay encrypted
+  # and are never read here.
+  catalog = {
+    for name, s in yamldecode(file("${path.module}/../../../../live/core/main/openbao-secrets/secrets.sops.yaml")) :
+    name => s.consumers if name != "sops"
+  }
+
+  consumers = merge(local.catalog, { for name, s in local.secrets : name => s.consumers })
+
+  # namespace => the secrets it is a consumer of.
+  grants = {
+    for ns in distinct(flatten(values(local.consumers))) :
+    ns => sort([for name, namespaces in local.consumers : name if contains(namespaces, ns)])
+  }
+
+  # Namespaces that already log in with their own SecretStore (roles in main.tf).
+  own_store = ["kagent", "service-claude-remote", "service-claude-worker"]
+
+  # Read only by such namespaces: the cluster-wide `openbao` store is denied them.
+  private_secrets = sort([
+    for name, namespaces in local.consumers : name
+    if alltrue([for ns in namespaces : contains(local.own_store, ns)])
+  ])
+}
+
+resource "vault_kv_secret_v2" "secret" {
+  for_each = toset(keys(local.secrets))
+
+  mount     = vault_mount.kv.path
+  name      = "apps/${each.key}"
+  data_json = jsonencode(local.secrets[each.key].data)
+
+  lifecycle {
+    precondition {
+      condition     = !contains(keys(local.catalog), each.key)
+      error_message = "This name is also in the SOPS catalog: both would write kv/apps/<name>."
+    }
   }
 }
 
-module "copies" {
-  source = "../secret-copies"
+resource "vault_policy" "namespace" {
+  for_each = local.grants
 
-  secrets = local.copies
+  name = "ns-${each.key}"
+  policy = join("\n", [for name in each.value : <<-EOT
+    path "kv/data/apps/${name}" {
+      capabilities = ["read"]
+    }
+    path "kv/metadata/apps/${name}" {
+      capabilities = ["read"]
+    }
+  EOT
+  ])
+}
+
+# For the per-namespace SecretStores to come: nothing logs in with these yet (the
+# cluster-wide store still reads kv/apps/*, see ../MIGRATION.md).
+resource "vault_kubernetes_auth_backend_role" "namespace" {
+  for_each = { for ns, names in local.grants : ns => names if !contains(local.own_store, ns) }
+
+  backend                          = "kubernetes"
+  role_name                        = "ns-${each.key}"
+  bound_service_account_names      = ["eso-${each.key}"]
+  bound_service_account_namespaces = [each.key]
+  token_policies                   = [vault_policy.namespace[each.key].name]
+  token_ttl                        = 3600
+}
+
+# The former per-namespace copies, forgotten and not destroyed: the Workspace
+# cannot delete kv/apps/*, and readers use them until they switch.
+removed {
+  from = module.copies.vault_kv_secret_v2.copy
+  lifecycle {
+    destroy = false
+  }
+}
+
+# Moved to kv/apps/github/infrastructure-scaleway (local.secrets).
+removed {
+  from = vault_kv_secret_v2.secrets_sync_github_infrastructure_scaleway
+  lifecycle {
+    destroy = false
+  }
 }
 
 # The old address of the external-dns object, forgotten (not destroyed): the same
-# KV object is written by the copy above, and a destroy of the old address would
+# KV object was then written by a per-namespace copy, and a destroy of the old address would
 # delete it (and the Workspace cannot delete kv/apps/*: 403). It is a `removed`
 # and not a `moved` because a state can hold both addresses at once (it did, after
 # a Workspace ran the code from before the copies existed): moved cannot merge two.
@@ -128,8 +214,7 @@ removed {
 # secrets-sync: the GitHub App key and the extra secrets it pushes to GitHub are
 # human-supplied and live in the SOPS catalog (github/eso-github-app-private-key,
 # github/global, github/infrastructure). The tfvars object that delivered them to
-# this Workspace has nothing left to carry. infrastructure-scaleway stays here
-# (the core's Scaleway keys) without the human TEST_SCALEWAY it used to merge.
+# this Workspace has nothing left to carry.
 
 removed {
   from = vault_kv_secret_v2.secrets_sync_github_eso_private_key
@@ -159,7 +244,7 @@ removed {
   }
 }
 
-# The old, shared or misnamed objects the per-namespace copies above replaced
+# The old, shared or misnamed objects replaced since
 # (apps/authentik/oidc-clients, apps/grafana/admin, apps/workspace-webhook/credentials,
 # apps/firefly/credentials). Forgotten, not destroyed (the Workspace cannot delete
 # kv/apps/*): nothing reads them anymore, delete the objects as an admin.

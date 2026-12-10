@@ -7,16 +7,17 @@ policies) is `managed/`, applied by Crossplane.
 
 ```yaml
 # live/core/main/openbao-secrets/secrets.sops.yaml  (values encrypted)
-slack_token:                      # -> kv/apps/<namespace>/slack_token
+slack_token:                      # -> kv/apps/slack_token
   consumers: [argo-events, monitoring]     # in clear
   data:
     SLACK_TOKEN: ENC[AES256_GCM,...]       # encrypted
 ```
 
-One copy is written per consumer. A namespace reads only
-`kv/apps/<its own name>/*`, so giving it a secret means writing it there: adding
-or removing a consumer is a line here, never a policy. The value is edited once;
-every copy follows in the same apply. A secret with no consumer is refused.
+The secret is written once, at `kv/apps/<name>`. `consumers` do not copy it:
+`managed/` reads them from this file (names and consumers are in clear) and
+generates one read policy per namespace. Those rights are not enforced yet (see
+[`../MIGRATION.md`](../MIGRATION.md)). A secret with no consumer is refused.
+Names are shared with the secrets `managed/` mints: a duplicate fails its apply.
 
 ## Add or edit a secret
 
@@ -45,6 +46,6 @@ replace the secret's consumers. To edit the file yourself:
   protects it is access to that key.
 - **Login**: OIDC through authentik, role `secrets-writer` (`managed/`): read and
   write on `kv/apps/*`, nothing else. No root token, nothing stored.
-- **Removing** a consumer or a secret deletes its copy. That cuts the access, not
-  the knowledge: change the value too if it was ever read.
+- **Removing** a secret deletes the object; removing a consumer takes it out of
+  that namespace's policy. Neither erases what was read: change the value too.
 - `eso-generated` is not a name you can use: that object is generated in-cluster.
