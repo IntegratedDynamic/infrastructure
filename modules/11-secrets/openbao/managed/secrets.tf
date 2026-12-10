@@ -144,15 +144,6 @@ resource "vault_kubernetes_auth_backend_role" "namespace" {
   token_ttl                        = 3600
 }
 
-# The former per-namespace copies, forgotten and not destroyed: the Workspace
-# cannot delete kv/apps/*, and readers use them until they switch.
-removed {
-  from = module.copies.vault_kv_secret_v2.copy
-  lifecycle {
-    destroy = false
-  }
-}
-
 # Moved to kv/apps/github/infrastructure-scaleway (local.secrets).
 removed {
   from = vault_kv_secret_v2.secrets_sync_github_infrastructure_scaleway
